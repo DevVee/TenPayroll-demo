@@ -1,17 +1,19 @@
-// ComponentsTab.tsx — Component Templates (master catalog, copied to employees on apply)
+// ComponentsTab.tsx — Component Templates (master catalog, push to employees)
 
-import { useState, useEffect } from 'react'
-import { Plus, Pencil, Trash2, Info, ToggleLeft, ToggleRight } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { Plus, Pencil, Trash2, Info, ToggleLeft, ToggleRight, Send, Users, Search } from 'lucide-react'
 import { ActionIconBtn } from '../../components/ui/ActionIconBtn'
 import {
   loadPayrollComponents,
   apiCreatePayrollComponent, apiUpdatePayrollComponent,
   apiDeletePayrollComponent, apiTogglePayrollComponent,
+  apiGetEmployees, apiUpdateEmployee,
+  apiGetDepartments,
 } from '../../lib/db'
 import { useUIStore } from '../../store/uiStore'
-import type { PayrollComponent, CalcType, DeductionFrequency } from '../../types'
+import type { PayrollComponent, CalcType } from '../../types'
 
-// ── Shared constants (mirror EmployeeForm so both feel identical) ──────────────
+// ── Shared constants ───────────────────────────────────────────────────────────
 const CATEGORY_OPTS: { value: PayrollComponent['category']; label: string; hint: string }[] = [
   { value: 'earning',      label: 'Earning',      hint: 'Added to gross pay (e.g. overtime bonus, incentive)' },
   { value: 'allowance',    label: 'Allowance',    hint: 'Added to gross, usually non-taxable (rice, transport)' },
@@ -20,13 +22,6 @@ const CATEGORY_OPTS: { value: PayrollComponent['category']; label: string; hint:
   { value: 'contribution', label: 'Contribution', hint: 'Subtracted from net, may have employer share' },
   { value: 'tax',          label: 'Tax',          hint: 'Withholding tax on income' },
   { value: 'other',        label: 'Other',        hint: 'User-defined — set sign via category' },
-]
-
-const FREQ_OPTS: { value: DeductionFrequency; label: string }[] = [
-  { value: 'every_payroll', label: 'Every Payroll' },
-  { value: 'monthly',       label: 'Monthly Only'  },
-  { value: 'semi_monthly',  label: 'Semi-Monthly'  },
-  { value: 'weekly',        label: 'Weekly Only'   },
 ]
 
 const CALC_BASIS_OPTS = [
@@ -49,10 +44,10 @@ const BLANK: Omit<PayrollComponent, 'id'> = {
   employeeShareRate: 1, employerShareRate: 0,
   isTaxable: false, affectsGross: true,
   isActive: true, priority: 50,
-  deductionFrequency: 'every_payroll',
+  deductionFrequency: 'every_payroll',  // kept for data compat, not shown in UI
 }
 
-// ── Mini toggle (re-used in the modal) ────────────────────────────────────────
+// ── Mini toggle ────────────────────────────────────────────────────────────────
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <div
@@ -72,7 +67,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
   )
 }
 
-// ── Pill button (for CalcType / Frequency row) ─────────────────────────────────
+// ── Pill button ────────────────────────────────────────────────────────────────
 function Pill({
   active, onClick, children,
 }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -95,7 +90,7 @@ function Pill({
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
-   COMPONENT MODAL — same visual language as EmployeeForm's inline form
+   COMPONENT MODAL — create / edit a template
    ══════════════════════════════════════════════════════════════════════════════ */
 function ComponentModal({
   initial, onSave, onClose,
@@ -165,7 +160,7 @@ function ComponentModal({
               {initial ? 'Edit Template' : 'New Component Template'}
             </p>
             <p style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 3 }}>
-              Templates can be applied to any employee as a starting point
+              Templates can be pushed to any employee directly from this page
             </p>
           </div>
           <button onClick={onClose}
@@ -215,16 +210,16 @@ function ComponentModal({
           <div>
             <label className="form-label">Amount Type</label>
             <div style={{ display: 'flex', gap: 8 }}>
-              <Pill active={form.calcType === 'fixed'}      onClick={() => patch({ calcType: 'fixed' })}>
+              <Pill active={form.calcType === 'fixed'}      onClick={() => patch({ calcType: 'fixed' as CalcType })}>
                 ₱ Fixed Amount
               </Pill>
-              <Pill active={form.calcType === 'percentage'} onClick={() => patch({ calcType: 'percentage' })}>
+              <Pill active={form.calcType === 'percentage'} onClick={() => patch({ calcType: 'percentage' as CalcType })}>
                 % Percentage
               </Pill>
             </div>
           </div>
 
-          {/* Amount / rate */}
+          {/* Amount / rate — "Applied To" only shown for percentage */}
           {form.calcType === 'fixed' ? (
             <div>
               <label className="form-label">
@@ -262,25 +257,10 @@ function ComponentModal({
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
+                <p className="form-hint">What the percentage is calculated against</p>
               </div>
             </div>
           )}
-
-          {/* Apply when */}
-          <div>
-            <label className="form-label">Apply When</label>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {FREQ_OPTS.map(o => (
-                <Pill
-                  key={o.value}
-                  active={form.deductionFrequency === o.value}
-                  onClick={() => patch({ deductionFrequency: o.value })}
-                >
-                  {o.label}
-                </Pill>
-              ))}
-            </div>
-          </div>
 
           {/* Taxable */}
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
@@ -316,6 +296,291 @@ function ComponentModal({
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
+   PUSH-TO-EMPLOYEES MODAL
+   ══════════════════════════════════════════════════════════════════════════════ */
+interface EmpRow { id: string; fullName: string; employeeNo: string; department?: string; status: string; payrollComponents: PayrollComponent[] }
+
+function PushModal({
+  comp,
+  onClose,
+  onDone,
+}: {
+  comp:    PayrollComponent
+  onClose: () => void
+  onDone:  (ok: number, fail: number) => void
+}) {
+  const addToast = useUIStore(s => s.addToast)
+
+  const [employees,   setEmployees]   = useState<EmpRow[]>([])
+  const [depts,       setDepts]       = useState<string[]>([])
+  const [loading,     setLoading]     = useState(true)
+  const [search,      setSearch]      = useState('')
+  const [deptFilter,  setDeptFilter]  = useState('all')
+  const [selected,    setSelected]    = useState<Set<string>>(new Set())
+  const [pushing,     setPushing]     = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setLoading(true)
+    Promise.all([
+      apiGetEmployees({ status: 'active' }),
+      apiGetDepartments(),
+    ]).then(([emps, deptList]) => {
+      setEmployees(emps as EmpRow[])
+      setDepts(deptList.map(d => d.name))
+      // Pre-select active employees who DON'T already have this component
+      const pre = new Set(
+        (emps as EmpRow[])
+          .filter(e => !((e.payrollComponents ?? []) as PayrollComponent[]).some(c => c.id === comp.id))
+          .map(e => e.id)
+      )
+      setSelected(pre)
+      setLoading(false)
+    })
+    setTimeout(() => searchRef.current?.focus(), 100)
+  }, [comp.id])
+
+  const filtered = employees.filter(e => {
+    const q = search.toLowerCase()
+    return (
+      (deptFilter === 'all' || e.department === deptFilter) &&
+      (!search || e.fullName.toLowerCase().includes(q) || e.employeeNo.toLowerCase().includes(q))
+    )
+  })
+
+  const visibleIds     = filtered.map(e => e.id)
+  const allVisible     = visibleIds.length > 0 && visibleIds.every(id => selected.has(id))
+  const someVisible    = visibleIds.some(id => selected.has(id)) && !allVisible
+  const hasExisting    = (e: EmpRow) => (e.payrollComponents ?? [] as PayrollComponent[]).some(c => c.id === comp.id)
+
+  const toggleAll = (checked: boolean) => {
+    setSelected(prev => {
+      const s = new Set(prev)
+      visibleIds.forEach(id => (checked ? s.add(id) : s.delete(id)))
+      return s
+    })
+  }
+
+  const toggle = (id: string) => {
+    setSelected(prev => {
+      const s = new Set(prev)
+      s.has(id) ? s.delete(id) : s.add(id)
+      return s
+    })
+  }
+
+  const handlePush = async () => {
+    if (!selected.size || pushing) return
+    setPushing(true)
+    let ok = 0, fail = 0
+
+    for (const emp of employees.filter(e => selected.has(e.id))) {
+      try {
+        const existing = (emp.payrollComponents ?? []) as PayrollComponent[]
+        const updated  = existing.some(c => c.id === comp.id)
+          ? existing.map(c => c.id === comp.id ? { ...comp } : c)   // update existing
+          : [...existing, { ...comp }]                                // add new
+        await apiUpdateEmployee(emp.id, { payrollComponents: updated })
+        ok++
+      } catch { fail++ }
+    }
+
+    setPushing(false)
+    onDone(ok, fail)
+  }
+
+  const amtStr = comp.calcType === 'fixed'
+    ? `₱${comp.fixedAmount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}/mo`
+    : `${(comp.percentageRate * 100).toFixed(2)}% of ${
+        comp.calcBasis === 'basic_pay' ? 'Basic Pay'
+      : comp.calcBasis === 'gross_earnings' ? 'Gross Pay'
+      : 'Taxable Gross'}`
+
+  void addToast  // used by parent; suppress lint
+
+  return (
+    <div className="fixed inset-0 z-[9000] flex items-center justify-center p-4">
+      <div
+        className="absolute inset-0"
+        style={{ background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)' }}
+        onClick={onClose}
+      />
+      <div
+        className="relative w-full flex flex-col"
+        style={{
+          maxWidth: 560, height: '82vh', borderRadius: 20,
+          background: 'var(--color-surface)',
+          boxShadow: '0 24px 80px rgba(0,0,0,0.22)',
+          overflow: 'hidden',
+        }}
+      >
+        {/* Header */}
+        <div style={{
+          padding: '20px 24px 16px',
+          borderBottom: '1px solid var(--color-border)',
+          flexShrink: 0,
+        }}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-text)', letterSpacing: '-0.03em' }}>
+                Push to Employees
+              </p>
+              <div className="flex items-center gap-2 mt-1 flex-wrap">
+                <span style={{
+                  fontSize: 12, fontWeight: 700, padding: '2px 10px', borderRadius: 999,
+                  background: comp.affectsGross ? 'var(--color-success-bg)' : 'var(--color-danger-bg)',
+                  color: comp.affectsGross ? 'var(--color-success)' : 'var(--color-danger)',
+                }}>
+                  {comp.name}
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{amtStr}</span>
+              </div>
+              <p style={{ fontSize: 11.5, color: 'var(--color-text-muted)', marginTop: 6 }}>
+                Employees already highlighted already have this component — selecting them will <strong>update</strong> their copy to match the current template values.
+              </p>
+            </div>
+            <button onClick={onClose}
+              style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 6, lineHeight: 0, flexShrink: 0 }}>
+              <span style={{ fontSize: 20, color: 'var(--color-text-muted)' }}>✕</span>
+            </button>
+          </div>
+
+          {/* Search + dept filter */}
+          <div className="flex gap-2 mt-3">
+            <div className="flex-1 relative">
+              <Search style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: 'var(--color-text-muted)' }} />
+              <input
+                ref={searchRef}
+                className="input-base input-sm"
+                style={{ paddingLeft: 30 }}
+                placeholder="Search name or ID…"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+            {depts.length > 0 && (
+              <select
+                className="input-base input-sm"
+                style={{ width: 160 }}
+                value={deptFilter}
+                onChange={e => setDeptFilter(e.target.value)}
+              >
+                <option value="all">All Departments</option>
+                {depts.map(d => <option key={d} value={d}>{d}</option>)}
+              </select>
+            )}
+          </div>
+        </div>
+
+        {/* List */}
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          {loading ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120 }}>
+              <div className="spinner" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <p style={{ padding: '32px 24px', fontSize: 13, color: 'var(--color-text-muted)', textAlign: 'center' }}>
+              No employees match your filters.
+            </p>
+          ) : (
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)' }}>
+                  <th style={{ width: 40, paddingLeft: 16, paddingTop: 8, paddingBottom: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={allVisible}
+                      ref={el => { if (el) el.indeterminate = someVisible }}
+                      onChange={e => toggleAll(e.target.checked)}
+                    />
+                  </th>
+                  <th style={{ textAlign: 'left', fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', padding: '8px 12px 8px 0' }}>
+                    Employee
+                  </th>
+                  <th style={{ textAlign: 'left', fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', padding: '8px 12px 8px 0' }}>
+                    Department
+                  </th>
+                  <th style={{ textAlign: 'left', fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', paddingRight: 16 }}>
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(e => {
+                  const alreadyHas = hasExisting(e)
+                  return (
+                    <tr
+                      key={e.id}
+                      onClick={() => toggle(e.id)}
+                      style={{
+                        cursor: 'pointer',
+                        background: selected.has(e.id)
+                          ? 'var(--color-primary-light)'
+                          : alreadyHas ? 'var(--color-surface-2)' : 'transparent',
+                        borderBottom: '1px solid var(--color-border)',
+                      }}
+                    >
+                      <td style={{ paddingLeft: 16, paddingTop: 10, paddingBottom: 10 }}>
+                        <input
+                          type="checkbox"
+                          checked={selected.has(e.id)}
+                          onChange={() => toggle(e.id)}
+                          onClick={ev => ev.stopPropagation()}
+                        />
+                      </td>
+                      <td style={{ padding: '10px 12px 10px 0' }}>
+                        <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', margin: 0 }}>{e.fullName}</p>
+                        <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '2px 0 0' }}>{e.employeeNo}</p>
+                      </td>
+                      <td style={{ fontSize: 12, color: 'var(--color-text-muted)', paddingRight: 12 }}>
+                        {e.department ?? '—'}
+                      </td>
+                      <td style={{ paddingRight: 16 }}>
+                        {alreadyHas ? (
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'var(--color-primary-light)', color: 'var(--color-primary)' }}>
+                            Has it
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'var(--color-surface-2)', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }}>
+                            Not set
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div style={{
+          padding: '14px 24px', borderTop: '1px solid var(--color-border)',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          background: 'var(--color-surface)', flexShrink: 0,
+        }}>
+          <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+            {selected.size} of {employees.length} employee{employees.length !== 1 ? 's' : ''} selected
+          </span>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="btn btn-secondary">Cancel</button>
+            <button
+              onClick={handlePush}
+              disabled={!selected.size || pushing}
+              className="btn btn-primary"
+            >
+              <Send style={{ width: 13, height: 13 }} />
+              {pushing ? 'Pushing…' : `Push to ${selected.size} Employee${selected.size !== 1 ? 's' : ''}`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
    COMPONENTS TAB
    ══════════════════════════════════════════════════════════════════════════════ */
 export function ComponentsTab() {
@@ -325,6 +590,7 @@ export function ComponentsTab() {
   const [components, setComponents] = useState<PayrollComponent[]>([])
   const [loading,    setLoading]    = useState(true)
   const [modal,      setModal]      = useState<PayrollComponent | null | 'new'>('close' as never)
+  const [pushComp,   setPushComp]   = useState<PayrollComponent | null>(null)
   const [filter,     setFilter]     = useState<'all' | 'earnings' | 'deductions'>('all')
 
   const load = () => {
@@ -336,10 +602,10 @@ export function ComponentsTab() {
   const handleSave = async (data: Omit<PayrollComponent, 'id'>) => {
     if (modal === 'new') {
       await apiCreatePayrollComponent(data)
-      addToast({ type: 'success', title: 'Template Added', message: `"${data.name}" is now available to apply to employees.` })
+      addToast({ type: 'success', title: 'Template Added', message: `"${data.name}" added. Push it to employees using the → button.` })
     } else if (modal && typeof modal !== 'string') {
       await apiUpdatePayrollComponent(modal.id, data)
-      addToast({ type: 'success', title: 'Template Updated', message: `"${data.name}" updated. Existing employee copies are not affected.` })
+      addToast({ type: 'success', title: 'Template Updated', message: `"${data.name}" updated. Use Push to sync employees to the new values.` })
     }
     load()
   }
@@ -364,6 +630,15 @@ export function ComponentsTab() {
     load()
   }
 
+  const handlePushDone = (ok: number, fail: number) => {
+    setPushComp(null)
+    addToast({
+      type: fail > 0 ? 'warning' : 'success',
+      title: 'Component Pushed',
+      message: `Updated ${ok} employee${ok !== 1 ? 's' : ''}${fail > 0 ? `. ${fail} failed.` : '.'}`,
+    })
+  }
+
   const visible = components
     .filter(c => {
       if (filter === 'earnings')   return c.affectsGross
@@ -371,13 +646,6 @@ export function ComponentsTab() {
       return true
     })
     .sort((a, b) => a.priority - b.priority)
-
-  const FREQ_DISPLAY: Record<string, string> = {
-    every_payroll: 'Every payroll',
-    monthly:       'Monthly only',
-    semi_monthly:  'Semi-monthly only',
-    weekly:        'Weekly only',
-  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -389,9 +657,9 @@ export function ComponentsTab() {
             Component Templates
           </p>
           <p style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 4, maxWidth: 520 }}>
-            Define reusable earnings and deductions. Apply any template to an employee
-            from the Employee Form — copies are independent, so editing a template
-            won't change employees who already have it.
+            Define reusable earnings and deductions. Use <strong>Push to Employees</strong> to
+            assign a template to any set of employees — each employee gets an independent copy
+            that can be further customized from their profile.
           </p>
           {components.length > 0 && (
             <p style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 6 }}>
@@ -448,8 +716,8 @@ export function ComponentsTab() {
             No templates yet
           </p>
           <p style={{ fontSize: 13, color: 'var(--color-text-muted)', margin: '8px auto 0', maxWidth: 380 }}>
-            Create your first template — a rice allowance, transportation, or SSS contribution —
-            and apply it to employees from the Employee Form with one click.
+            Create templates — rice allowance, transportation, SSS contribution — then
+            push them to any set of employees in one step.
           </p>
           <button onClick={() => setModal('new')} className="btn btn-primary" style={{ marginTop: 20 }}>
             <Plus style={{ width: 14, height: 14 }} />
@@ -464,7 +732,7 @@ export function ComponentsTab() {
           {visible.map(comp => {
             const isEarning = comp.affectsGross
             const amtStr = comp.calcType === 'fixed'
-              ? `₱${comp.fixedAmount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`
+              ? `₱${comp.fixedAmount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}/mo`
               : `${(comp.percentageRate * 100).toFixed(2)}% of ${
                   comp.calcBasis === 'basic_pay' ? 'Basic Pay'
                 : comp.calcBasis === 'gross_earnings' ? 'Gross Pay'
@@ -519,7 +787,6 @@ export function ComponentsTab() {
                   </div>
                   <p style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 3 }}>
                     {CATEGORY_OPTS.find(o => o.value === comp.category)?.label}
-                    &nbsp;·&nbsp;{FREQ_DISPLAY[comp.deductionFrequency ?? 'every_payroll']}
                     &nbsp;·&nbsp;<span style={{ fontFamily: 'DM Mono, monospace', fontWeight: 600 }}>{comp.code}</span>
                   </p>
                 </div>
@@ -535,6 +802,22 @@ export function ComponentsTab() {
 
                 {/* Actions */}
                 <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                  {/* Push to employees */}
+                  <button
+                    onClick={() => setPushComp(comp)}
+                    title="Push to employees"
+                    className="inline-flex items-center gap-1 font-semibold"
+                    style={{
+                      height: 30, padding: '0 10px', borderRadius: 8, fontSize: 12,
+                      background: 'var(--color-primary-light)',
+                      color: 'var(--color-primary)',
+                      border: '1px solid var(--color-primary-medium)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Users style={{ width: 11, height: 11 }} />
+                    Push
+                  </button>
                   <ActionIconBtn variant="edit"   icon={Pencil} onClick={() => setModal(comp)} title="Edit template" />
                   <ActionIconBtn variant="delete" icon={Trash2} onClick={() => handleDelete(comp)} title="Delete template" />
                 </div>
@@ -555,20 +838,28 @@ export function ComponentsTab() {
         }}>
           <Info style={{ width: 15, height: 15, flexShrink: 0, marginTop: 1 }} />
           <span>
-            <strong>Templates are a starting point, not a live link.</strong> When you apply a template
-            to an employee, a copy is made — updating this template later won't change
-            employees who already have it. Each employee's components can be freely edited
-            from their profile.
+            <strong>Templates are a starting point, not a live link.</strong> Pushing copies the
+            current values to selected employees. If you later edit the template and push again,
+            employees who already have it will get their copy updated to the new values.
           </span>
         </div>
       )}
 
-      {/* Modal */}
+      {/* Edit / Create Modal */}
       {(modal === 'new' || (modal && typeof modal !== 'string')) && (
         <ComponentModal
           initial={modal === 'new' ? null : modal as PayrollComponent}
           onSave={handleSave}
           onClose={() => setModal('close' as never)}
+        />
+      )}
+
+      {/* Push-to-Employees Modal */}
+      {pushComp && (
+        <PushModal
+          comp={pushComp}
+          onClose={() => setPushComp(null)}
+          onDone={handlePushDone}
         />
       )}
     </div>
