@@ -9,7 +9,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { SearchInput } from '../../components/ui/SearchInput'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { useData } from '../../hooks/useData'
-import { apiGetPayrollPeriod, apiGetPayrollEntries, apiUpdatePayrollStatus, apiReopenPayroll, apiMarkEntryPaid, apiDeletePayrollPeriod, apiGetEmployees, apiUpdatePayrollEntryDeductions } from '../../lib/db'
+import { apiGetPayrollPeriod, apiGetPayrollEntries, apiUpdatePayrollStatus, apiReopenPayroll, apiMarkEntryPaid, apiDeletePayrollPeriod, apiGetEmployees, apiUpdatePayrollEntryDeductions, getCompanySettings } from '../../lib/db'
 import { Modal } from '../../components/ui/Modal'
 import type { PayrollEntry, DeductionLine } from '../../types'
 import { useAuthStore } from '../../store/authStore'
@@ -59,6 +59,7 @@ export function PayrollDetail() {
   const { data: entries, loading: eLoading, refetch: refetchEntries } = useData(() => apiGetPayrollEntries(id!), [id])
   // Fetch employees for bank disbursement export (bank details live on Employee, not PayrollEntry)
   const { data: employees } = useData(() => apiGetEmployees(), [])
+  const company = getCompanySettings()
 
   const handleMarkEntryPaid = async (employeeId: string) => {
     if (markingId) return
@@ -179,6 +180,8 @@ export function PayrollDetail() {
 
   return (
     <div className="space-y-4">
+      {/* Screen-only page header — hidden on print */}
+      <div className="no-print">
       <PageHeader
         breadcrumb="Payroll"
         title={`Payroll — ${period.periodNo}`}
@@ -204,10 +207,11 @@ export function PayrollDetail() {
           }] : []),
         ]}
       />
+      </div>{/* /no-print PageHeader */}
 
       {/* ── Summary KPI strip ── */}
       <div
-        className="grid grid-cols-2 sm:grid-cols-4 bg-white"
+        className="grid grid-cols-2 sm:grid-cols-4 bg-white no-print"
         style={{ border: '1px solid var(--color-border)', borderRadius: 14, overflow: 'hidden' }}
       >
         {[
@@ -238,7 +242,7 @@ export function PayrollDetail() {
 
       {/* ── Status + metadata bar ── */}
       <div
-        className="flex items-center justify-between px-4 py-2.5"
+        className="flex items-center justify-between px-4 py-2.5 no-print"
         style={{ background: statusBarBg, border: `1px solid ${statusBarBorder}`, borderRadius: 10 }}
       >
         <div className="flex items-center gap-3">
@@ -302,10 +306,33 @@ export function PayrollDetail() {
         </div>
       </div>
 
+      {/* ── Print-only document header ── */}
+      <div className="print-only" style={{ marginBottom: 16, borderBottom: '3px solid #5B5FC7', paddingBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <p style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>{company.name}</p>
+            {company.address && <p style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{company.address}</p>}
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ display: 'inline-block', background: '#5B5FC7', color: '#fff', fontSize: 10, fontWeight: 800, letterSpacing: '0.1em', padding: '2px 10px', borderRadius: 3, marginBottom: 4 }}>
+              PAYROLL SUMMARY
+            </div>
+            <p style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{period.periodNo}</p>
+            <p style={{ fontSize: 11, color: '#64748B' }}>
+              {fmtDate(period.startDate)} – {fmtDate(period.endDate)}
+            </p>
+            <p style={{ fontSize: 11, color: '#64748B' }}>
+              Pay Date: <strong style={{ color: '#0F172A' }}>{fmtDate(period.payDate)}</strong>
+              {' · '}{period.frequency} · {period.totalEmployees} employees
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* ── Entries Table ── */}
       <div className="card overflow-hidden">
-        {/* Toolbar */}
-        <div className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: '1px solid var(--color-border)' }}>
+        {/* Toolbar — screen only */}
+        <div className="flex items-center gap-3 px-4 py-2.5 no-print" style={{ borderBottom: '1px solid var(--color-border)' }}>
           <SearchInput
             value={search}
             onChange={setSearch}
@@ -346,7 +373,7 @@ export function PayrollDetail() {
             const deptGroups = [...byDept.entries()].sort(([a], [b]) => a.localeCompare(b))
 
             return (
-          <table className="table-base w-full">
+          <table className="table-base w-full payroll-print-table">
             <thead>
               <tr>
                 <th>Employee</th>
@@ -364,7 +391,7 @@ export function PayrollDetail() {
               {deptGroups.map(([dept, deptEntries]) => (
                 <>
                   {/* Department header row */}
-                  <tr key={`dept-${dept}`}>
+                  <tr key={`dept-${dept}`} className="payroll-dept-row">
                     <td colSpan={9} style={{
                       padding: '6px 16px',
                       background: 'var(--color-surface-2)',
@@ -383,7 +410,7 @@ export function PayrollDetail() {
                 const totalAllow = e.allowances.reduce((s, a) => s + a.amount, 0)
                 return (
                   <tr key={e.id}>
-                    <td>
+                    <td className="payroll-emp-cell">
                       <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-text)' }}>{e.employeeName}</p>
                       <p style={{ fontSize: 10.5, color: 'var(--color-text-muted)', marginTop: 2 }}>
                         {e.employeeNo}

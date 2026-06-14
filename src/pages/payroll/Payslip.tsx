@@ -150,14 +150,15 @@ export function Payslip() {
           fileName={pdfFilename}
           style={{ textDecoration: 'none' }}
         >
-          {({ loading }) => (
+          {({ loading, error }) => (
             <button
-              className="btn btn-primary"
+              className={`btn ${error ? 'btn-danger' : 'btn-primary'}`}
               disabled={loading}
               type="button"
+              title={error ? String(error) : undefined}
             >
               <FileDown style={{ width: 13, height: 13 }} />
-              {loading ? 'Generating…' : 'Download PDF'}
+              {loading ? 'Generating…' : error ? 'PDF Error' : 'Download PDF'}
             </button>
           )}
         </PDFDownloadLink>
@@ -324,11 +325,12 @@ export function Payslip() {
           }}
         >
           <SectionTitle>Attendance Summary</SectionTitle>
-          <div className="grid grid-cols-5 gap-2 text-center mt-2">
+          <div className="grid grid-cols-6 gap-2 text-center mt-2">
             {[
               { label: 'Scheduled', value: entry.scheduledDays },
               { label: 'Present',   value: entry.presentDays   },
               { label: 'Absent',    value: entry.absentDays    },
+              { label: 'Leave',     value: entry.leaveDays     },
               { label: 'Late',      value: entry.lateDays      },
               { label: 'OT Hours',  value: `${entry.overtimeHours ?? 0}h` },
             ].map(s => (
@@ -417,7 +419,7 @@ export function Payslip() {
           <div className="grid grid-cols-3 gap-6 text-center">
             {['Prepared by', 'Verified by', 'Received by'].map(label => (
               <div key={label}>
-                <div style={{ height: 32, borderBottom: '1px solid var(--color-border-strong)', marginBottom: 4 }} />
+                <div style={{ height: 48, borderBottom: '1px solid var(--color-border-strong)', marginBottom: 4 }} />
                 <p className="text-gray-500" style={{ fontSize: 10 }}>{label}</p>
               </div>
             ))}

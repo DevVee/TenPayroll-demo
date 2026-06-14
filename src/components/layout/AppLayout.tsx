@@ -20,7 +20,7 @@ export function AppLayout() {
 
       {/* Content column — shifts right to clear the sidebar */}
       <div
-        className="flex flex-col flex-1 min-w-0"
+        className="flex flex-col flex-1 min-w-0 content-column"
         style={{
           marginLeft: sidebarWidth,
           transition: 'margin-left 0.25s cubic-bezier(0.4,0,0.2,1)',
@@ -29,7 +29,7 @@ export function AppLayout() {
         <CommandBar />
 
         <main className="flex-1 overflow-y-auto">
-          <div className="p-6 max-w-[1400px] mx-auto page-enter">
+          <div className="p-6 max-w-[1400px] mx-auto page-enter page-content">
             <ErrorBoundary>
               <Suspense fallback={<PageSkeleton />}>
                 <Outlet />

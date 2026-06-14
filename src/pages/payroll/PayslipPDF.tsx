@@ -5,13 +5,19 @@ import {
 } from '@react-pdf/renderer'
 import type { PayrollEntry, PayrollPeriod, Employee } from '../../types'
 
-// ── Register fonts (subset, fallback to built-in Helvetica when unavailable) ─
+// ── Register fonts from the local @fontsource package (no CDN needed) ─────────
+// Vite ?url imports copy the file into /assets and return a local URL — works
+// offline and avoids the SSL / CORS issues with remote Google Fonts CDN.
+import font400 from '@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-400-normal.woff?url'
+import font700 from '@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-700-normal.woff?url'
+import font800 from '@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-800-normal.woff?url'
+
 Font.register({
   family: 'Jakarta',
   fonts: [
-    { src: 'https://fonts.gstatic.com/s/plusjakartasans/v8/LDIoaomQNQcsA88c7O9yZ4KMCoOg4IA6-91aHEjcWuA_KU7NSg.woff2', fontWeight: 400 },
-    { src: 'https://fonts.gstatic.com/s/plusjakartasans/v8/LDIoaomQNQcsA88c7O9yZ4KMCoOg4IA6-91aHEjcWuA_k0_NSg.woff2', fontWeight: 700 },
-    { src: 'https://fonts.gstatic.com/s/plusjakartasans/v8/LDIoaomQNQcsA88c7O9yZ4KMCoOg4IA6-91aHEjcWuA_pU_NSg.woff2', fontWeight: 800 },
+    { src: font400, fontWeight: 400 },
+    { src: font700, fontWeight: 700 },
+    { src: font800, fontWeight: 800 },
   ],
 })
 
@@ -303,7 +309,7 @@ export function PayslipDocument({ entry, period, employee, company }: PayslipDoc
         <View style={S.sigRow}>
           {['Prepared by', 'Verified by', 'Received by'].map(l => (
             <View key={l} style={S.sigCell}>
-              <View style={{ height: 28 }} />
+              <View style={{ height: 42 }} />
               <View style={S.sigLine} />
               <Text style={S.sigLabel}>{l}</Text>
             </View>

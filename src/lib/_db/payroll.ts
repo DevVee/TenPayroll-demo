@@ -96,8 +96,8 @@ function fromEntry(e: PayrollEntry): Record<string, unknown> {
     department:          e.department,
     employment_type:     e.employmentType,
     scheduled_days:      e.scheduledDays,
-    present_days:        e.presentDays,
-    absent_days:         e.absentDays,
+    present_days:        Math.floor(e.presentDays),  // INT column; half-days tracked via half_days
+    absent_days:         Math.floor(e.absentDays),   // INT column; run migration 020 to promote to NUMERIC
     late_days:           e.lateDays,
     half_days:           e.halfDays,
     leave_days:          e.leaveDays,
@@ -129,8 +129,9 @@ function fromEntry(e: PayrollEntry): Record<string, unknown> {
     marked_paid:         e.markedPaid ?? false,
     marked_paid_at:      e.markedPaidAt ?? null,
     marked_paid_by:      e.markedPaidBy ?? null,
-    // Dynamic engine results — null if legacy run
-    computed_components: e.computedComponents ?? null,
+    // computed_components omitted — column added by migration 007_computed_components.sql
+    // Once that migration is applied in Supabase, restore this line:
+    // computed_components: e.computedComponents ?? null,
   }
 }
 
@@ -172,7 +173,7 @@ export async function apiGetPayrollPeriods(): Promise<PayrollPeriod[]> {
     .from('payroll_periods')
     .select('*')
     .order('start_date', { ascending: false })
-  if (error) throw error
+  if (error) throw new Error(error.message)
   return (data ?? []).map(toPeriod)
 }
 
@@ -217,7 +218,9 @@ export async function apiCreatePayrollPeriod(
 
   const employees: Employee[] = (empRows ?? []).map((r) => ({
     id: r.id, employeeNo: r.employee_no, firstName: r.first_name, lastName: r.last_name,
-    middleName: r.middle_name ?? '', fullName: r.full_name, email: r.email, phone: r.phone ?? '',
+    middleName: r.middle_name ?? '',
+    fullName: r.full_name ?? `${r.first_name ?? ''} ${r.last_name ?? ''}`.trim(),
+    email: r.email, phone: r.phone ?? '',
     address: r.address ?? '', birthDate: r.birth_date ?? '', gender: r.gender ?? 'male',
     civilStatus: r.civil_status ?? 'single', position: r.position ?? '', department: r.department ?? '',
     employmentType: r.employment_type ?? 'regular', status: r.status ?? 'active',
@@ -387,9 +390,9 @@ export async function apiCreatePayrollPeriod(
     computedEntries.push(entry)
   }
 
-  const totalGross      = Math.round(computedEntries.reduce((s, e) => s + e.grossPay,        0) * 100) / 100
-  const totalDeductions = Math.round(computedEntries.reduce((s, e) => s + e.totalDeductions, 0) * 100) / 100
-  const totalNet        = Math.round(computedEntries.reduce((s, e) => s + e.netPay,          0) * 100) / 100
+  const totalGross      = Math.round(computedEntries.reduce((s, e) => s + (Number(e.grossPay)        || 0), 0) * 100) / 100
+  const totalDeductions = Math.round(computedEntries.reduce((s, e) => s + (Number(e.totalDeductions) || 0), 0) * 100) / 100
+  const totalNet        = Math.round(computedEntries.reduce((s, e) => s + (Number(e.netPay)          || 0), 0) * 100) / 100
 
   // 6. Insert period
   const { data: periodRow, error: pErr } = await supabase
@@ -409,7 +412,7 @@ export async function apiCreatePayrollPeriod(
     })
     .select()
     .single()
-  if (pErr || !periodRow) throw pErr ?? new Error('Failed to create payroll period')
+  if (pErr || !periodRow) throw new Error(pErr?.message ?? 'Failed to create payroll period')
   const period = toPeriod(periodRow)
 
   // 7. Insert entries with real period id
@@ -418,7 +421,7 @@ export async function apiCreatePayrollPeriod(
     .from('payroll_entries')
     .insert(entryRows)
     .select()
-  if (eErr) throw eErr
+  if (eErr) throw new Error(eErr.message ?? 'Failed to insert payroll entries')
 
   const entries = (insertedEntries ?? []).map(toEntry)
 
@@ -477,7 +480,7 @@ export async function apiUpdatePayrollStatus(
 
   const { data, error } = await supabase
     .from('payroll_periods').update(patch).eq('id', id).select().single()
-  if (error || !data) throw error ?? new Error('Payroll period not found')
+  if (error || !data) throw new Error(error?.message ?? 'Payroll period not found')
   const period = toPeriod(data)
   await insertAudit({
     userId: 'sys', userName: by, action: status === 'approved' ? 'approve' : 'update',
@@ -517,7 +520,7 @@ export async function apiReopenPayroll(id: string, by = 'System'): Promise<Payro
     .eq('id', id)
     .select()
     .single()
-  if (error || !data) throw error ?? new Error('Failed to re-open payroll period.')
+  if (error || !data) throw new Error(error?.message ?? 'Failed to re-open payroll period.')
 
   const period = toPeriod(data)
   await insertAudit({
@@ -538,7 +541,7 @@ export async function apiGetPayrollEntries(
     .order('employee_name')
   if (opts?.employeeId) query = query.eq('employee_id', opts.employeeId)
   const { data, error } = await query
-  if (error) throw error
+  if (error) throw new Error(error.message)
   return (data ?? []).map(toEntry)
 }
 
@@ -605,7 +608,7 @@ export async function apiUpdatePayrollEntryDeductions(
     .eq('employee_id',       employeeId)
     .select()
     .single()
-  if (error || !row) throw error ?? new Error('Failed to update deductions.')
+  if (error || !row) throw new Error(error?.message ?? 'Failed to update deductions.')
 
   // 5. Refresh the period-level totals so header KPIs stay accurate
   const { data: allEntries } = await supabase
@@ -654,7 +657,7 @@ export async function apiMarkEntryPaid(
     .eq('employee_id', employeeId)
     .select()
     .single()
-  if (error || !data) throw error ?? new Error('Failed to update entry')
+  if (error || !data) throw new Error(error?.message ?? 'Failed to update entry')
   const entry = toEntry(data)
   await insertAudit({
     userId: 'sys', userName: by, action: 'update', module: 'Payroll',
@@ -786,7 +789,7 @@ export async function apiGenerate13thMonth(
     .lte('payroll_periods.start_date', `${year}-12-31`)
     .neq('payroll_periods.frequency', '13th-month')
     .in('payroll_periods.status', ['approved', 'paid'])
-  if (entryErr) throw entryErr
+  if (entryErr) throw new Error(entryErr.message)
 
   // 3. Sum basicPay per employee
   const basicByEmp = new Map<string, number>()
@@ -857,7 +860,7 @@ export async function apiGenerate13thMonth(
     })
     .select()
     .single()
-  if (pErr || !periodRow) throw pErr ?? new Error('Failed to create 13th month period')
+  if (pErr || !periodRow) throw new Error(pErr?.message ?? 'Failed to create 13th month period')
   const period = toPeriod(periodRow)
 
   // 8. Insert entries
@@ -867,7 +870,7 @@ export async function apiGenerate13thMonth(
   }))
   const { data: insertedEntries, error: eErr } = await supabase
     .from('payroll_entries').insert(entryInsertRows).select()
-  if (eErr) throw eErr
+  if (eErr) throw new Error(eErr.message)
 
   await insertAudit({
     userId: 'sys', userName: createdBy, action: 'generate', module: 'Payroll',
@@ -883,7 +886,7 @@ export async function apiPayrollSummaryByMonth(): Promise<
     .from('payroll_periods')
     .select('start_date, total_gross, total_deductions, total_net')
     .order('start_date')
-  if (error) throw error
+  if (error) throw new Error(error.message)
   const map: Record<string, { gross: number; deductions: number; net: number }> = {}
   for (const p of data ?? []) {
     const m = (p.start_date as string).slice(0, 7)

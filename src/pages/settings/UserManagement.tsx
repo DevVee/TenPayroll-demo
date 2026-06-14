@@ -872,7 +872,7 @@ export function UserManagement() {
           >
             <Users style={{ width: 12, height: 12, color: 'var(--color-text-muted)' }} />
             <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
-              {profiles.length} total account{profiles.length !== 1 ? 's' : ''} · Run migration 008 in Supabase to show email addresses
+              {profiles.length} total account{profiles.length !== 1 ? 's' : ''}
             </span>
           </div>
         )}
