@@ -1,13 +1,13 @@
 // EmployeeForm.tsx — Simplified flat form matching TFPI Excel structure
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Save, ArrowLeft, ChevronDown, ChevronUp, Plus, Trash2, ToggleLeft, ToggleRight, Layers } from 'lucide-react'
+import { Save, ArrowLeft, ChevronDown, ChevronUp, Plus, Trash2, ToggleLeft, ToggleRight } from 'lucide-react'
 import { PageHeader }    from '../../components/ui/PageHeader'
 import { SearchSelect }  from '../../components/ui/SearchSelect'
 import {
   apiGetEmployee, apiCreateEmployee, apiUpdateEmployee,
   apiGetDepartments, apiGetPositions, apiGetShifts,
-  loadPayrollComponents, getPayrollComponents,
+  loadPayrollComponents,
 } from '../../lib/db'
 import type { Employee, Department, Position, PayrollComponent, WorkShift } from '../../types'
 
@@ -123,8 +123,8 @@ export function EmployeeForm() {
 
   // ── Payroll components ─────────────────────────────────────────────────────
   const [showCompForm,  setShowCompForm]  = useState(false)
-  const [showTemplates, setShowTemplates] = useState(false)
   const [templates,     setTemplates]     = useState<PayrollComponent[]>([])
+  const [selTplId,      setSelTplId]      = useState('')   // template pre-fill selector
   const [compForm,      setCompForm]      = useState<Omit<PayrollComponent, 'id'>>(BLANK_COMP)
   const [compErr,       setCompErr]       = useState('')
 
@@ -158,26 +158,37 @@ export function EmployeeForm() {
       c.id === id ? { ...c, isActive: !c.isActive } : c
     ))
 
-  /** Copy a template to this employee (independent — template changes won't affect it). */
-  const applyTemplate = (tmpl: PayrollComponent) => {
-    const existing = form.payrollComponents ?? []
-    // Skip if already added (same code)
-    if (existing.some(c => c.code === tmpl.code)) return
-    const copy: PayrollComponent = {
-      ...tmpl,
-      id:       makeCompId(),  // fresh ID — completely independent from template
-      isActive: true,
-      priority: existing.length + 1,
-    }
-    setComponents([...existing, copy])
+  /** When user picks a template from the dropdown, pre-fill the component form. */
+  const handleTplSelect = (tplId: string) => {
+    setSelTplId(tplId)
+    if (!tplId) { setCompForm(BLANK_COMP); return }
+    const tpl = templates.find(t => t.id === tplId)
+    if (!tpl) return
+    setCompForm({
+      name:             tpl.name,
+      code:             tpl.code,
+      description:      tpl.description,
+      category:         tpl.category,
+      calcType:         tpl.calcType === 'bracket' ? 'fixed' : tpl.calcType,
+      fixedAmount:      tpl.fixedAmount,
+      percentageRate:   tpl.percentageRate,
+      calcBasis:        tpl.calcBasis,
+      employeeShareRate: tpl.employeeShareRate,
+      employerShareRate: tpl.employerShareRate,
+      isTaxable:        tpl.isTaxable,
+      affectsGross:     tpl.affectsGross,
+      isActive:         true,
+      priority:         (form.payrollComponents?.length ?? 0) + 1,
+      deductionFrequency: 'every_payroll',
+    })
   }
 
   useEffect(() => {
     apiGetDepartments().then(d => setDesignations(d))
     apiGetPositions().then(p => setDeptOptions(p))
     apiGetShifts().then(s => setShifts(s))
-    // Load component templates for the "From Template" quick-fill
-    loadPayrollComponents().then(() => setTemplates(getPayrollComponents()))
+    // Load component templates for the pre-fill dropdown
+    loadPayrollComponents().then(setTemplates)
     if (isEdit) {
       apiGetEmployee(id!).then(emp => {
         if (!emp) return
@@ -668,74 +679,17 @@ export function EmployeeForm() {
                   Leave empty to use the standard government-deductions-only calculation.
                 </p>
               </div>
-              <div className="flex gap-2">
-                {templates.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => { setShowTemplates(v => !v); setShowCompForm(false) }}
-                    className="btn btn-secondary"
-                    style={{ fontSize: 12, padding: '6px 12px' }}
-                  >
-                    <Layers style={{ width: 13, height: 13 }} />
-                    From Template
-                  </button>
-                )}
-                <button
+              <button
                   type="button"
-                  onClick={() => { setShowCompForm(v => !v); setShowTemplates(false); setCompErr('') }}
+                  onClick={() => { setShowCompForm(v => !v); setSelTplId(''); setCompForm(BLANK_COMP); setCompErr('') }}
                   className="btn btn-secondary"
                   style={{ fontSize: 12, padding: '6px 12px' }}
                 >
                   <Plus style={{ width: 13, height: 13 }} />
-                  Add Custom
+                  Add Component
                 </button>
-              </div>
             </div>
           </div>
-
-          {/* Template picker */}
-          {showTemplates && (
-            <div className="p-4 space-y-2" style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface-raised)' }}>
-              <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                Select a template to copy — changes to the template won't affect this employee after apply
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {templates.filter(t => t.isActive).map(tmpl => {
-                  const alreadyAdded = (form.payrollComponents ?? []).some(c => c.code === tmpl.code)
-                  return (
-                    <button
-                      key={tmpl.id}
-                      type="button"
-                      disabled={alreadyAdded}
-                      onClick={() => { applyTemplate(tmpl); setShowTemplates(false) }}
-                      style={{
-                        textAlign: 'left', border: '1px solid var(--color-border)',
-                        borderRadius: 8, padding: '8px 12px', background: alreadyAdded ? 'var(--color-surface)' : 'white',
-                        cursor: alreadyAdded ? 'not-allowed' : 'pointer',
-                        opacity: alreadyAdded ? 0.5 : 1,
-                      }}
-                    >
-                      <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>{tmpl.name}</p>
-                      <p style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                        {CATEGORY_LABELS[tmpl.category]} ·{' '}
-                        {tmpl.calcType === 'fixed'
-                          ? `₱${tmpl.fixedAmount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}/mo`
-                          : `${(tmpl.percentageRate * 100).toFixed(2)}%`
-                        }
-                        {alreadyAdded ? ' · Already added' : ''}
-                      </p>
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="flex justify-end pt-1">
-                <button type="button" className="btn btn-secondary" style={{ fontSize: 12 }}
-                  onClick={() => setShowTemplates(false)}>
-                  Close
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* Add-component form */}
           {showCompForm && (
@@ -746,6 +700,29 @@ export function EmployeeForm() {
 
               {compErr && (
                 <p style={{ fontSize: 12, color: 'var(--color-danger)' }}>{compErr}</p>
+              )}
+
+              {/* Template pre-fill dropdown */}
+              {templates.filter(t => t.isActive).length > 0 && (
+                <div>
+                  <FLabel>Start from template <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(optional — pre-fills fields below)</span></FLabel>
+                  <select
+                    className="input-base"
+                    value={selTplId}
+                    onChange={e => handleTplSelect(e.target.value)}
+                  >
+                    <option value="">— Enter manually —</option>
+                    {templates.filter(t => t.isActive).map(t => {
+                      const alreadyAdded = (form.payrollComponents ?? []).some(c => c.code === t.code)
+                      return (
+                        <option key={t.id} value={t.id} disabled={alreadyAdded}>
+                          {t.name} ({CATEGORY_LABELS[t.category]})
+                          {alreadyAdded ? ' — already added' : ''}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -812,19 +789,6 @@ export function EmployeeForm() {
                   </div>
                 )}
 
-                <div>
-                  <FLabel>Apply When</FLabel>
-                  <select
-                    className="input-base"
-                    value={compForm.deductionFrequency}
-                    onChange={e => setCompForm(f => ({ ...f, deductionFrequency: e.target.value as PayrollComponent['deductionFrequency'] }))}
-                  >
-                    <option value="every_payroll">Every Payroll</option>
-                    <option value="monthly">Monthly Only</option>
-                    <option value="semi_monthly">Semi-Monthly Only</option>
-                    <option value="weekly">Weekly Only</option>
-                  </select>
-                </div>
 
                 <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, paddingBottom: 2 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
@@ -884,9 +848,6 @@ export function EmployeeForm() {
                     <p style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 1 }}>
                       {CATEGORY_LABELS[comp.category]}
                       {comp.isTaxable ? ' · Taxable' : ''}
-                      {comp.deductionFrequency !== 'every_payroll'
-                        ? ` · ${comp.deductionFrequency?.replace('_', ' ')} only`
-                        : ''}
                     </p>
                   </div>
 

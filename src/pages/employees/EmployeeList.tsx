@@ -15,23 +15,12 @@ import { useData }       from '../../hooks/useData'
 import {
   apiGetEmployees, apiDeleteEmployee, apiGetDepartments,
   apiBatchUpdateEmployeeStatus, apiBatchUpdateEmployeeShift,
-  apiGetShifts, apiUpdateEmployee,
+  apiGetShifts, apiUpdateEmployee, loadPayrollComponents,
 } from '../../lib/db'
 import { useUIStore }    from '../../store/uiStore'
 import { useAuthStore }  from '../../store/authStore'
 import { usePermission } from '../../lib/permissions'
-import type { Employee, Department, WorkShift } from '../../types'
-
-// ── Payroll component templates ────────────────────────────────────────────────
-const COMPONENT_TEMPLATES = [
-  { id: 'sss',       name: 'SSS Contribution',     code: 'sss',      category: 'contribution', calcType: 'bracket' as const,  fixedAmount: 0,   percentageRate: 0 },
-  { id: 'philhealth',name: 'PhilHealth',            code: 'phic',     category: 'contribution', calcType: 'percentage' as const, fixedAmount: 0,  percentageRate: 5 },
-  { id: 'pagibig',   name: 'Pag-IBIG',              code: 'hdmf',     category: 'contribution', calcType: 'fixed' as const,    fixedAmount: 100, percentageRate: 0 },
-  { id: 'wt',        name: 'Withholding Tax',       code: 'wt',       category: 'deduction',    calcType: 'bracket' as const,  fixedAmount: 0,   percentageRate: 0 },
-  { id: 'rice',      name: 'Rice Allowance',        code: 'rice',     category: 'allowance',    calcType: 'fixed' as const,    fixedAmount: 1500, percentageRate: 0 },
-  { id: 'transport', name: 'Transportation Allowance', code: 'trans', category: 'allowance',    calcType: 'fixed' as const,    fixedAmount: 800,  percentageRate: 0 },
-  { id: 'cola',      name: 'COLA',                  code: 'cola',     category: 'allowance',    calcType: 'fixed' as const,    fixedAmount: 500,  percentageRate: 0 },
-] as const
+import type { Employee, Department, WorkShift, PayrollComponent } from '../../types'
 
 const STATUS_PILL: Record<string, string> = {
   active:     'pill pill-green',
@@ -97,14 +86,22 @@ export function EmployeeList() {
   const [selShiftId,    setSelShiftId]    = useState('')
 
   // Set components modal
-  const [compModal,     setCompModal]     = useState(false)
-  const [compAction,    setCompAction]    = useState<'add'|'remove'>('add')
-  const [selCompId,     setSelCompId]     = useState(COMPONENT_TEMPLATES[0].id)
-  const [compFixedAmt,  setCompFixedAmt]  = useState('')
-  const [compPct,       setCompPct]       = useState('')
+  const [compModal,        setCompModal]     = useState(false)
+  const [compAction,       setCompAction]    = useState<'add'|'remove'>('add')
+  const [selCompId,        setSelCompId]     = useState('')
+  const [compFixedAmt,     setCompFixedAmt]  = useState('')
+  const [compPct,          setCompPct]       = useState('')
 
-  // Shift list for modal
-  const { data: shifts } = useData<WorkShift[]>(() => apiGetShifts(), [])
+  // Shift + component template lists
+  const { data: shifts }           = useData<WorkShift[]>(() => apiGetShifts(), [])
+  const { data: compTplRaw }       = useData<PayrollComponent[]>(() => loadPayrollComponents(), [])
+  const componentTemplates         = compTplRaw ?? []
+
+  // Auto-select first template when list loads
+  useEffect(() => {
+    if (componentTemplates.length && !selCompId)
+      setSelCompId(componentTemplates[0].id)
+  }, [componentTemplates, selCompId])
 
   // Close status dropdown on outside click
   useEffect(() => {
@@ -163,20 +160,18 @@ export function EmployeeList() {
   const batchSetComponent = async () => {
     if (!selected.size || batchSaving) return
     setBatchSaving(true)
-    const tpl = COMPONENT_TEMPLATES.find(t => t.id === selCompId)
+    const tpl = componentTemplates.find(t => t.id === selCompId)
     if (!tpl) { setBatchSaving(false); return }
 
-    const fixedAmt = Number(compFixedAmt) || tpl.fixedAmount
-    const pctRate  = Number(compPct)      || tpl.percentageRate
+    const fixedAmt = compFixedAmt !== '' ? Number(compFixedAmt) : tpl.fixedAmount
+    const pctRate  = compPct      !== '' ? Number(compPct)      : tpl.percentageRate
 
-    const newComp = {
-      id: tpl.id, name: tpl.name, code: tpl.code,
-      category: tpl.category, calcType: tpl.calcType,
-      fixedAmount: fixedAmt, percentageRate: pctRate,
-      calcBasis: 'basic_pay', employeeShareRate: 1.0,
-      employerShareRate: 0.0, isTaxable: tpl.category === 'allowance',
-      affectsGross: tpl.category === 'allowance',
-      isActive: true, priority: 10, deductionFrequency: 'monthly',
+    // Spread all template fields so affectsGross, isTaxable, calcBasis etc. come from the real template
+    const newComp: PayrollComponent = {
+      ...tpl,
+      fixedAmount:    fixedAmt,
+      percentageRate: pctRate,
+      isActive:       true,
     }
 
     const empList = employees?.filter(e => selected.has(e.id)) ?? []
@@ -561,32 +556,43 @@ export function EmployeeList() {
             ))}
           </div>
 
-          {/* Component selector */}
+          {/* Component selector — live templates from Settings → Components */}
           <div>
             <label className="form-label">Component</label>
-            <select
-              className="input-base"
-              value={selCompId}
-              onChange={e => { setSelCompId(e.target.value); setCompFixedAmt(''); setCompPct('') }}
-            >
-              {COMPONENT_TEMPLATES.map(t => (
-                <option key={t.id} value={t.id}>{t.name} ({t.category})</option>
-              ))}
-            </select>
+            {componentTemplates.length === 0 ? (
+              <p style={{ fontSize: 12, color: 'var(--color-text-muted)', padding: '8px 12px', background: 'var(--color-surface-2)', borderRadius: 8 }}>
+                No templates found — add component templates in <strong>Settings → Components</strong> first.
+              </p>
+            ) : (
+              <select
+                className="input-base"
+                value={selCompId}
+                onChange={e => { setSelCompId(e.target.value); setCompFixedAmt(''); setCompPct('') }}
+              >
+                {componentTemplates.map(t => (
+                  <option key={t.id} value={t.id}>{t.name} ({t.category})</option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Amount override (add only) */}
           {compAction === 'add' && (() => {
-            const tpl = COMPONENT_TEMPLATES.find(t => t.id === selCompId)
+            const tpl = componentTemplates.find(t => t.id === selCompId)
             if (!tpl) return null
             return (
               <div>
                 {tpl.calcType === 'fixed' && (
                   <div>
-                    <label className="form-label">Amount (₱) <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>default: ₱{tpl.fixedAmount}</span></label>
+                    <label className="form-label">
+                      Amount (₱)
+                      <span style={{ fontWeight: 400, color: 'var(--color-text-muted)', marginLeft: 6 }}>
+                        template default: ₱{tpl.fixedAmount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}
+                      </span>
+                    </label>
                     <input
-                      type="number" className="input-base"
-                      placeholder={String(tpl.fixedAmount)}
+                      type="number" step="0.01" className="input-base"
+                      placeholder={tpl.fixedAmount.toFixed(2)}
                       value={compFixedAmt}
                       onChange={e => setCompFixedAmt(e.target.value)}
                     />
@@ -594,10 +600,15 @@ export function EmployeeList() {
                 )}
                 {tpl.calcType === 'percentage' && (
                   <div>
-                    <label className="form-label">Rate (%) <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>default: {tpl.percentageRate}%</span></label>
+                    <label className="form-label">
+                      Rate (%)
+                      <span style={{ fontWeight: 400, color: 'var(--color-text-muted)', marginLeft: 6 }}>
+                        template default: {(tpl.percentageRate * 100).toFixed(2)}%
+                      </span>
+                    </label>
                     <input
-                      type="number" className="input-base"
-                      placeholder={String(tpl.percentageRate)}
+                      type="number" step="0.01" className="input-base"
+                      placeholder={(tpl.percentageRate * 100).toFixed(2)}
                       value={compPct}
                       onChange={e => setCompPct(e.target.value)}
                     />
