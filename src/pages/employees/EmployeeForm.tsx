@@ -101,24 +101,30 @@ export function EmployeeForm() {
 
   // ── Salary state ─────────────────────────────────────────────────────────────
   // Daily rate is the single source of truth.
-  // Monthly is kept in sync (monthly = daily × 22; daily = monthly ÷ 22).
-  // Weekly and bi-monthly are always derived — never stored.
+  // Monthly, weekly, and bi-monthly are always derived — never stored independently.
+  // The divisor (days/month) comes from the shift's rest days so 5-day shifts
+  // use ×22 and 6-day shifts use ×26 automatically.
   const [dailyRate,     setDailyRateRaw]  = useState(0)
   const [monthlySalary, setMonthlySalaryRaw] = useState(0)
 
-  /** Update daily rate and sync monthly */
+  // Derive the working days/month divisor from the selected shift
+  const selectedShift   = shifts.find(s => s.id === form.shiftId)
+  const workDaysPerWeek = selectedShift ? (7 - selectedShift.restDays.length) : 5
+  const workDivisor     = Math.round(workDaysPerWeek * 52 / 12)  // 5d→22, 6d→26, 4d→17
+
+  /** Update daily rate and sync monthly using shift's working days/month */
   const setDailyRate = (v: number) => {
     setDailyRateRaw(v)
-    setMonthlySalaryRaw(v > 0 ? Math.round(v * 22 * 100) / 100 : 0)
+    setMonthlySalaryRaw(v > 0 ? Math.round(v * workDivisor * 100) / 100 : 0)
   }
-  /** Update monthly salary and sync daily */
+  /** Update monthly salary and sync daily using shift's working days/month */
   const setMonthlySalary = (v: number) => {
     setMonthlySalaryRaw(v)
-    setDailyRateRaw(v > 0 ? Math.round((v / 22) * 100) / 100 : 0)
+    setDailyRateRaw(v > 0 ? Math.round((v / workDivisor) * 100) / 100 : 0)
   }
 
   // Derived — no state needed
-  const weeklyRate    = dailyRate > 0 ? Math.round(dailyRate * 5 * 100) / 100 : 0
+  const weeklyRate    = dailyRate > 0 ? Math.round(dailyRate * workDaysPerWeek * 100) / 100 : 0
   const biMonthlyRate = monthlySalary > 0 ? Math.round((monthlySalary / 2) * 100) / 100 : 0
 
   // ── Payroll components ─────────────────────────────────────────────────────
@@ -193,16 +199,13 @@ export function EmployeeForm() {
       apiGetEmployee(id!).then(emp => {
         if (!emp) return
         setForm({ ...BLANK, ...emp })
-        // Restore salary — daily rate is source of truth; fall back to deriving from other fields
-        const daily = emp.dailyRate ?? 0
+        // Restore salary — both values come from the DB as-is (no cross-derivation here
+        // since the correct shift divisor may not be loaded yet). The sync functions
+        // will use the right divisor when the user edits either field.
+        const daily   = emp.dailyRate ?? 0
         const monthly = emp.basicSalary ?? emp.compensationRate ?? 0
-        if (daily > 0) {
-          setDailyRateRaw(daily)
-          setMonthlySalaryRaw(Math.round(daily * 22 * 100) / 100)
-        } else if (monthly > 0) {
-          setMonthlySalaryRaw(monthly)
-          setDailyRateRaw(Math.round((monthly / 22) * 100) / 100)
-        }
+        if (daily   > 0) setDailyRateRaw(daily)
+        if (monthly > 0) setMonthlySalaryRaw(monthly)
         // Show extra section if data exists
         if (emp.email || emp.phone || emp.sssNo || emp.bankName || emp.emergencyContactName) {
           setShowExtra(true)
@@ -234,8 +237,9 @@ export function EmployeeForm() {
     }
 
     // Build compensation — daily rate is source of truth
+    // Use the shift-derived divisor so 6-day workers get ×26, not ×22
     const finalDaily   = dailyRate
-    const finalMonthly = monthlySalary > 0 ? monthlySalary : Math.round(dailyRate * 22 * 100) / 100
+    const finalMonthly = monthlySalary > 0 ? monthlySalary : Math.round(dailyRate * workDivisor * 100) / 100
 
     // Pay frequency drives compensationType for backward compat
     const freqToType: Record<string, Employee['compensationType']> = {
@@ -445,21 +449,20 @@ export function EmployeeForm() {
               <p className="form-hint">Primary rate — all other figures auto-compute</p>
             </div>
             <div>
-              <FLabel>Monthly Salary (₱)</FLabel>
-              <input
-                type="number" step="0.01" min="0" className="input-base"
-                value={monthlySalary || ''}
-                onChange={e => setMonthlySalary(Number(e.target.value))}
-                placeholder="Auto (Daily × 22)"
-              />
-              <p className="form-hint">Edit to override; updates daily rate</p>
-            </div>
-            <div>
               <FLabel>Shift Schedule</FLabel>
               <select
                 className="input-base"
                 value={form.shiftId ?? ''}
-                onChange={e => patch({ shiftId: e.target.value })}
+                onChange={e => {
+                  patch({ shiftId: e.target.value })
+                  // Re-sync monthly when shift changes — new divisor applies from here on
+                  if (dailyRate > 0) {
+                    const shift = shifts.find(s => s.id === e.target.value)
+                    const daysPerWeek = shift ? (7 - shift.restDays.length) : 5
+                    const divisor = Math.round(daysPerWeek * 52 / 12)
+                    setMonthlySalaryRaw(Math.round(dailyRate * divisor * 100) / 100)
+                  }
+                }}
               >
                 <option value="">— No shift assigned —</option>
                 {shifts.map(s => (
@@ -470,9 +473,24 @@ export function EmployeeForm() {
                 ))}
               </select>
               <p className="form-hint">
-                {shifts.length === 0
-                  ? 'Add shifts in Settings → Work Shifts'
-                  : `${shifts.length} shift${shifts.length !== 1 ? 's' : ''} available`}
+                {selectedShift
+                  ? `${workDaysPerWeek}-day schedule → ×${workDivisor} days/month`
+                  : shifts.length === 0
+                    ? 'Add shifts in Settings → Work Shifts'
+                    : 'Select a shift to use correct working-days divisor'}
+              </p>
+            </div>
+            <div>
+              <FLabel>Monthly Salary (₱)</FLabel>
+              <input
+                type="number" step="0.01" min="0" className="input-base"
+                value={monthlySalary || ''}
+                onChange={e => setMonthlySalary(Number(e.target.value))}
+                placeholder={`Auto (Daily × ${workDivisor})`}
+              />
+              <p className="form-hint">
+                Edit to override; updates daily rate
+                {selectedShift ? ` · using ×${workDivisor} (${workDaysPerWeek}-day shift)` : ' · assign a shift for correct divisor'}
               </p>
             </div>
           </div>

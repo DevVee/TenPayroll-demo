@@ -175,6 +175,17 @@ export function computePayrollEntry(input: ComputeInput): PayrollEntry {
     }
   }
 
+  // ── Working-days divisor — derived from shift's rest days ──────────────────
+  // Use the global setting if it differs from the default 22 (explicit company
+  // override); otherwise derive from the employee's shift rest days so that
+  // 6-day schedules naturally produce ×26 and 5-day schedules ×22.
+  const shiftWorkDaysPerWeek = 7 - restDays.length   // e.g. [0,6] → 5, [0] → 6
+  const shiftDivisor = Math.round(shiftWorkDaysPerWeek * 52 / 12)  // 5→22, 6→26
+  const effectiveDivisor =
+    ds.workingDaysDivisor !== DEFAULT_DEDUCTION_SETTINGS.workingDaysDivisor
+      ? ds.workingDaysDivisor   // explicit company-wide override wins
+      : shiftDivisor             // shift-derived (most accurate per-employee)
+
   // ── Daily & hourly rate based on compensation type ───────────────────────
   const compensationType = employee.compensationType ?? 'monthly'
   let daily: number
@@ -182,15 +193,15 @@ export function computePayrollEntry(input: ComputeInput): PayrollEntry {
 
   if (compensationType === 'daily') {
     daily   = employee.compensationRate ?? employee.dailyRate ?? 0
-    monthly = r2(daily * (ds.workingDaysDivisor ?? 22))
+    monthly = r2(daily * effectiveDivisor)
   } else if (compensationType === 'weekly') {
-    daily   = r2((employee.compensationRate ?? (employee.dailyRate ?? 0) * 5) / 5)
-    monthly = r2(daily * (ds.workingDaysDivisor ?? 22))
+    daily   = r2((employee.compensationRate ?? (employee.dailyRate ?? 0) * shiftWorkDaysPerWeek) / shiftWorkDaysPerWeek)
+    monthly = r2(daily * effectiveDivisor)
   } else {
     // monthly
     monthly = employee.compensationRate ?? employee.basicSalary
     const dr = employee.dailyRate ?? 0
-    daily   = dr > 0 ? dr : r2(monthly / (ds.workingDaysDivisor ?? 22))
+    daily   = dr > 0 ? dr : r2(monthly / effectiveDivisor)
   }
 
   const hourly = r2(daily / 8)
