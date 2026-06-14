@@ -4,7 +4,7 @@ export type AuditAction =
   | 'create' | 'update' | 'delete'
   | 'approve' | 'reject'
   | 'login' | 'logout'
-  | 'generate'
+  | 'generate' | 'accrue'
 
 export interface AuditLog {
   id: string

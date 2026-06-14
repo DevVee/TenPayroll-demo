@@ -1,4 +1,4 @@
-// EmployeeForm.tsx — Simplified flat form matching TFPI Excel structure
+﻿// EmployeeForm.tsx â€” Simplified flat form matching TFPI Excel structure
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Save, ArrowLeft, ChevronDown, ChevronUp, Plus, Trash2, ToggleLeft, ToggleRight } from 'lucide-react'
@@ -11,7 +11,7 @@ import {
 } from '../../lib/db'
 import type { Employee, Department, Position, PayrollComponent, WorkShift } from '../../types'
 
-// ── Payroll component helpers ─────────────────────────────────────────────────
+// â”€â”€ Payroll component helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function slugify(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
 }
@@ -56,7 +56,7 @@ const BLANK: FormData = {
   emergencyContactName: '', emergencyContactPhone: '',
 }
 
-/* ─── Small helpers ─────────────────────────────────────────────────────── */
+/* â”€â”€â”€ Small helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function FLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
   return (
     <label className="form-label">
@@ -83,9 +83,9 @@ function SectionDivider({ label }: { label: string }) {
   )
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    EMPLOYEE FORM
-   ═══════════════════════════════════════════════════════════════════════════ */
+   â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 export function EmployeeForm() {
   const { id } = useParams<{ id?: string }>()
   const isEdit = !!id
@@ -99,18 +99,18 @@ export function EmployeeForm() {
   const [error,        setError]       = useState('')
   const [showExtra,    setShowExtra]   = useState(false)
 
-  // ── Salary state ─────────────────────────────────────────────────────────────
+  // â”€â”€ Salary state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // Daily rate is the single source of truth.
-  // Monthly, weekly, and bi-monthly are always derived — never stored independently.
+  // Monthly, weekly, and bi-monthly are always derived â€” never stored independently.
   // The divisor (days/month) comes from the shift's rest days so 5-day shifts
-  // use ×22 and 6-day shifts use ×26 automatically.
+  // use Ã—22 and 6-day shifts use Ã—26 automatically.
   const [dailyRate,     setDailyRateRaw]  = useState(0)
   const [monthlySalary, setMonthlySalaryRaw] = useState(0)
 
   // Derive the working days/month divisor from the selected shift
   const selectedShift   = shifts.find(s => s.id === form.shiftId)
   const workDaysPerWeek = selectedShift ? (7 - selectedShift.restDays.length) : 5
-  const workDivisor     = Math.round(workDaysPerWeek * 52 / 12)  // 5d→22, 6d→26, 4d→17
+  const workDivisor     = Math.round(workDaysPerWeek * 52 / 12)  // 5dâ†’22, 6dâ†’26, 4dâ†’17
 
   /** Update daily rate and sync monthly using shift's working days/month */
   const setDailyRate = (v: number) => {
@@ -123,18 +123,18 @@ export function EmployeeForm() {
     setDailyRateRaw(v > 0 ? Math.round((v / workDivisor) * 100) / 100 : 0)
   }
 
-  // Derived — no state needed
+  // Derived â€” no state needed
   const weeklyRate    = dailyRate > 0 ? Math.round(dailyRate * workDaysPerWeek * 100) / 100 : 0
   const biMonthlyRate = monthlySalary > 0 ? Math.round((monthlySalary / 2) * 100) / 100 : 0
 
-  // ── Payroll components ─────────────────────────────────────────────────────
+  // â”€â”€ Payroll components â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [showCompForm,  setShowCompForm]  = useState(false)
   const [templates,     setTemplates]     = useState<PayrollComponent[]>([])
   const [selTplId,      setSelTplId]      = useState('')   // template pre-fill selector
   const [compForm,      setCompForm]      = useState<Omit<PayrollComponent, 'id'>>(BLANK_COMP)
   const [compErr,       setCompErr]       = useState('')
 
-  /** Sync helper — commits updated component list back into form */
+  /** Sync helper â€” commits updated component list back into form */
   const setComponents = (list: PayrollComponent[]) =>
     setForm(f => ({ ...f, payrollComponents: list }))
 
@@ -175,7 +175,7 @@ export function EmployeeForm() {
       code:             tpl.code,
       description:      tpl.description,
       category:         tpl.category,
-      calcType:         tpl.calcType === 'bracket' ? 'fixed' : tpl.calcType,
+      calcType:         (tpl.calcType as string) === 'bracket' ? 'fixed' : tpl.calcType,
       fixedAmount:      tpl.fixedAmount,
       percentageRate:   tpl.percentageRate,
       calcBasis:        tpl.calcBasis,
@@ -199,7 +199,7 @@ export function EmployeeForm() {
       apiGetEmployee(id!).then(emp => {
         if (!emp) return
         setForm({ ...BLANK, ...emp })
-        // Restore salary — both values come from the DB as-is (no cross-derivation here
+        // Restore salary â€” both values come from the DB as-is (no cross-derivation here
         // since the correct shift divisor may not be loaded yet). The sync functions
         // will use the right divisor when the user edits either field.
         const daily   = emp.dailyRate ?? 0
@@ -236,8 +236,8 @@ export function EmployeeForm() {
       setError('Kiosk PIN must be exactly 6 digits (numbers only).'); return
     }
 
-    // Build compensation — daily rate is source of truth
-    // Use the shift-derived divisor so 6-day workers get ×26, not ×22
+    // Build compensation â€” daily rate is source of truth
+    // Use the shift-derived divisor so 6-day workers get Ã—26, not Ã—22
     const finalDaily   = dailyRate
     const finalMonthly = monthlySalary > 0 ? monthlySalary : Math.round(dailyRate * workDivisor * 100) / 100
 
@@ -297,7 +297,7 @@ export function EmployeeForm() {
 
       <form onSubmit={submit} className="space-y-4">
 
-        {/* ── Core Fields Card ── */}
+        {/* â”€â”€ Core Fields Card â”€â”€ */}
         <div className="card p-5 space-y-5">
 
           {/* Identity */}
@@ -343,7 +343,7 @@ export function EmployeeForm() {
             </div>
           </div>
 
-          {/* Kiosk credentials — in Identity so they're always visible */}
+          {/* Kiosk credentials â€” in Identity so they're always visible */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <FLabel>Kiosk PIN</FLabel>
@@ -367,7 +367,7 @@ export function EmployeeForm() {
               <p className="form-hint">
                 {form.pinCode && form.pinCode.length > 0 && form.pinCode.length < 6
                   ? <span style={{ color: 'var(--color-danger)' }}>PIN must be exactly 6 digits</span>
-                  : 'Exactly 6 digits — kiosk fallback when RFID card is unavailable'
+                  : 'Exactly 6 digits â€” kiosk fallback when RFID card is unavailable'
                 }
               </p>
             </div>
@@ -380,7 +380,7 @@ export function EmployeeForm() {
                 placeholder="Tap card near reader or enter tag ID"
                 autoComplete="off"
               />
-              <p className="form-hint">Primary kiosk identification — scan the card or type the tag ID manually</p>
+              <p className="form-hint">Primary kiosk identification â€” scan the card or type the tag ID manually</p>
             </div>
           </div>
 
@@ -392,14 +392,14 @@ export function EmployeeForm() {
                 options={designations.map(d => ({ value: d.name, label: d.name }))}
                 value={form.position}
                 onChange={v => patch({ position: v })}
-                placeholder="Search designation…"
-                emptyHint="Add designations in Settings → Positions"
+                placeholder="Search designationâ€¦"
+                emptyHint="Add designations in Settings â†’ Positions"
                 required
               />
               <p className="form-hint">
                 {designations.length === 0
-                  ? 'Add designations in Settings → Positions'
-                  : `${designations.length} available — type to filter`}
+                  ? 'Add designations in Settings â†’ Positions'
+                  : `${designations.length} available â€” type to filter`}
               </p>
             </div>
             <div>
@@ -408,13 +408,13 @@ export function EmployeeForm() {
                 options={deptOptions.map(d => ({ value: d.title, label: d.title }))}
                 value={form.department ?? ''}
                 onChange={v => patch({ department: v })}
-                placeholder="Search department…"
-                emptyHint="Add departments in Settings → Departments"
+                placeholder="Search departmentâ€¦"
+                emptyHint="Add departments in Settings â†’ Departments"
               />
               <p className="form-hint">
                 {deptOptions.length === 0
-                  ? 'Add departments in Settings → Departments'
-                  : `${deptOptions.length} available — type to filter`}
+                  ? 'Add departments in Settings â†’ Departments'
+                  : `${deptOptions.length} available â€” type to filter`}
               </p>
             </div>
             <div>
@@ -436,17 +436,17 @@ export function EmployeeForm() {
           {/* Compensation */}
           <SectionDivider label="Compensation" />
 
-          {/* Row 1 — editable inputs */}
+          {/* Row 1 â€” editable inputs */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <FLabel required>Daily Rate (₱)</FLabel>
+              <FLabel required>Daily Rate (â‚±)</FLabel>
               <input
                 type="number" step="0.01" min="0" className="input-base"
                 value={dailyRate || ''}
                 onChange={e => setDailyRate(Number(e.target.value))}
                 placeholder="0.00"
               />
-              <p className="form-hint">Primary rate — all other figures auto-compute</p>
+              <p className="form-hint">Primary rate â€” all other figures auto-compute</p>
             </div>
             <div>
               <FLabel>Shift Schedule</FLabel>
@@ -455,7 +455,7 @@ export function EmployeeForm() {
                 value={form.shiftId ?? ''}
                 onChange={e => {
                   patch({ shiftId: e.target.value })
-                  // Re-sync monthly when shift changes — new divisor applies from here on
+                  // Re-sync monthly when shift changes â€” new divisor applies from here on
                   if (dailyRate > 0) {
                     const shift = shifts.find(s => s.id === e.target.value)
                     const daysPerWeek = shift ? (7 - shift.restDays.length) : 5
@@ -464,66 +464,66 @@ export function EmployeeForm() {
                   }
                 }}
               >
-                <option value="">— No shift assigned —</option>
+                <option value="">â€” No shift assigned â€”</option>
                 {shifts.map(s => (
                   <option key={s.id} value={s.id}>
                     {s.name}
-                    {s.timeIn && s.timeOut ? ` (${s.timeIn}–${s.timeOut})` : ''}
+                    {s.timeIn && s.timeOut ? ` (${s.timeIn}â€“${s.timeOut})` : ''}
                   </option>
                 ))}
               </select>
               <p className="form-hint">
                 {selectedShift
-                  ? `${workDaysPerWeek}-day schedule → ×${workDivisor} days/month`
+                  ? `${workDaysPerWeek}-day schedule â†’ Ã—${workDivisor} days/month`
                   : shifts.length === 0
-                    ? 'Add shifts in Settings → Work Shifts'
+                    ? 'Add shifts in Settings â†’ Work Shifts'
                     : 'Select a shift to use correct working-days divisor'}
               </p>
             </div>
             <div>
-              <FLabel>Monthly Salary (₱)</FLabel>
+              <FLabel>Monthly Salary (â‚±)</FLabel>
               <input
                 type="number" step="0.01" min="0" className="input-base"
                 value={monthlySalary || ''}
                 onChange={e => setMonthlySalary(Number(e.target.value))}
-                placeholder={`Auto (Daily × ${workDivisor})`}
+                placeholder={`Auto (Daily Ã— ${workDivisor})`}
               />
               <p className="form-hint">
                 Edit to override; updates daily rate
-                {selectedShift ? ` · using ×${workDivisor} (${workDaysPerWeek}-day shift)` : ' · assign a shift for correct divisor'}
+                {selectedShift ? ` Â· using Ã—${workDivisor} (${workDaysPerWeek}-day shift)` : ' Â· assign a shift for correct divisor'}
               </p>
             </div>
           </div>
 
-          {/* Row 2 — auto-computed reference figures */}
+          {/* Row 2 â€” auto-computed reference figures */}
           {dailyRate > 0 && (
             <div
               className="grid grid-cols-3 gap-3 px-4 py-3 rounded-xl text-sm"
               style={{ background: 'var(--color-surface-raised)', border: '1px solid var(--color-border)' }}
             >
               <div>
-                <p style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Weekly (×5)</p>
+                <p style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Weekly (Ã—5)</p>
                 <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)' }}>
-                  ₱{weeklyRate.toLocaleString('en-PH', { minimumFractionDigits: 2 })}
+                  â‚±{weeklyRate.toLocaleString('en-PH', { minimumFractionDigits: 2 })}
                 </p>
               </div>
               <div>
-                <p style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Bi-Monthly (÷2)</p>
+                <p style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Bi-Monthly (Ã·2)</p>
                 <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)' }}>
-                  ₱{biMonthlyRate.toLocaleString('en-PH', { minimumFractionDigits: 2 })}
+                  â‚±{biMonthlyRate.toLocaleString('en-PH', { minimumFractionDigits: 2 })}
                 </p>
               </div>
               <div>
-                <p style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Annual (×12)</p>
+                <p style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Annual (Ã—12)</p>
                 <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)' }}>
-                  ₱{(monthlySalary * 12).toLocaleString('en-PH', { minimumFractionDigits: 2 })}
+                  â‚±{(monthlySalary * 12).toLocaleString('en-PH', { minimumFractionDigits: 2 })}
                 </p>
               </div>
             </div>
           )}
         </div>
 
-        {/* ── Optional / Additional Info ── */}
+        {/* â”€â”€ Optional / Additional Info â”€â”€ */}
         <div className="card overflow-hidden">
           <button
             type="button"
@@ -539,7 +539,7 @@ export function EmployeeForm() {
                 Additional Info
               </p>
               <p style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                Contact details, government IDs, bank info, emergency contact — all optional
+                Contact details, government IDs, bank info, emergency contact â€” all optional
               </p>
             </div>
             {showExtra
@@ -683,7 +683,7 @@ export function EmployeeForm() {
           )}
         </div>
 
-        {/* ── Payroll Components ── */}
+        {/* â”€â”€ Payroll Components â”€â”€ */}
         <div className="card overflow-hidden">
           {/* Header */}
           <div className="px-5 py-3.5" style={{ borderBottom: '1px solid var(--color-border)' }}>
@@ -723,19 +723,19 @@ export function EmployeeForm() {
               {/* Template pre-fill dropdown */}
               {templates.filter(t => t.isActive).length > 0 && (
                 <div>
-                  <FLabel>Start from template <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(optional — pre-fills fields below)</span></FLabel>
+                  <FLabel>Start from template <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(optional â€” pre-fills fields below)</span></FLabel>
                   <select
                     className="input-base"
                     value={selTplId}
                     onChange={e => handleTplSelect(e.target.value)}
                   >
-                    <option value="">— Enter manually —</option>
+                    <option value="">â€” Enter manually â€”</option>
                     {templates.filter(t => t.isActive).map(t => {
                       const alreadyAdded = (form.payrollComponents ?? []).some(c => c.code === t.code)
                       return (
                         <option key={t.id} value={t.id} disabled={alreadyAdded}>
                           {t.name} ({CATEGORY_LABELS[t.category]})
-                          {alreadyAdded ? ' — already added' : ''}
+                          {alreadyAdded ? ' â€” already added' : ''}
                         </option>
                       )
                     })}
@@ -779,14 +779,14 @@ export function EmployeeForm() {
                     value={compForm.calcType}
                     onChange={e => setCompForm(f => ({ ...f, calcType: e.target.value as PayrollComponent['calcType'] }))}
                   >
-                    <option value="fixed">Fixed Amount (₱)</option>
+                    <option value="fixed">Fixed Amount (â‚±)</option>
                     <option value="percentage">Percentage (%)</option>
                   </select>
                 </div>
 
                 {compForm.calcType === 'fixed' ? (
                   <div>
-                    <FLabel required>Monthly Amount (₱)</FLabel>
+                    <FLabel required>Monthly Amount (â‚±)</FLabel>
                     <input
                       type="number" step="0.01" min="0" className="input-base"
                       value={compForm.fixedAmount || ''}
@@ -837,7 +837,7 @@ export function EmployeeForm() {
           {/* Component rows */}
           {(form.payrollComponents ?? []).length === 0 && !showCompForm ? (
             <div className="px-5 py-8 text-center" style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>
-              No components added — this employee will use the standard govt deductions only.
+              No components added â€” this employee will use the standard govt deductions only.
             </div>
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
@@ -849,7 +849,7 @@ export function EmployeeForm() {
                   <button
                     type="button"
                     onClick={() => toggleComponent(comp.id)}
-                    title={comp.isActive ? 'Enabled — click to disable' : 'Disabled — click to enable'}
+                    title={comp.isActive ? 'Enabled â€” click to disable' : 'Disabled â€” click to enable'}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 0 }}
                   >
                     {comp.isActive
@@ -865,7 +865,7 @@ export function EmployeeForm() {
                     </p>
                     <p style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 1 }}>
                       {CATEGORY_LABELS[comp.category]}
-                      {comp.isTaxable ? ' · Taxable' : ''}
+                      {comp.isTaxable ? ' Â· Taxable' : ''}
                     </p>
                   </div>
 
@@ -875,9 +875,9 @@ export function EmployeeForm() {
                       fontSize: 13, fontWeight: 700,
                       color: comp.affectsGross ? 'var(--color-success, #16a34a)' : 'var(--color-danger)',
                     }}>
-                      {comp.affectsGross ? '+' : '−'}
+                      {comp.affectsGross ? '+' : 'âˆ’'}
                       {comp.calcType === 'fixed'
-                        ? `₱${comp.fixedAmount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`
+                        ? `â‚±${comp.fixedAmount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`
                         : `${(comp.percentageRate * 100).toFixed(2)}%`
                       }
                     </p>
@@ -901,7 +901,7 @@ export function EmployeeForm() {
           )}
         </div>
 
-        {/* ── Footer ── */}
+        {/* â”€â”€ Footer â”€â”€ */}
         <div className="flex items-center justify-end gap-3 pb-4">
           <button
             type="button"
@@ -919,7 +919,7 @@ export function EmployeeForm() {
             {saving ? (
               <>
                 <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Saving…
+                Savingâ€¦
               </>
             ) : (
               <>
@@ -934,3 +934,4 @@ export function EmployeeForm() {
     </div>
   )
 }
+

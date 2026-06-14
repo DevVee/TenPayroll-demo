@@ -338,7 +338,7 @@ export function Kiosk() {
 
           {/* Right: Clock */}
           <div style={{ textAlign: 'right', flexShrink: 0 }}>
-            <p style={{ fontSize: 28, fontWeight: 800, color: '#fff', tabularNums: 'tabular-nums', letterSpacing: '-0.03em', lineHeight: 1 }}>
+            <p style={{ fontSize: 28, fontWeight: 800, color: '#fff', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.03em', lineHeight: 1 }}>
               {timeStr}
             </p>
             <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 3, fontWeight: 500 }}>

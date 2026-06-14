@@ -614,7 +614,7 @@ export function EmployeeList() {
                     />
                   </div>
                 )}
-                {tpl.calcType === 'bracket' && (
+                {(tpl.calcType as string) === 'bracket' && (
                   <p style={{ fontSize: 12, color: 'var(--color-text-muted)', padding: '8px 12px', background: 'var(--color-surface-2)', borderRadius: 8 }}>
                     Bracket-based — amounts are computed automatically from salary brackets per payroll run.
                   </p>

@@ -112,47 +112,6 @@ function newWorkbook(creator = 'TenPayroll'): ExcelJS.Workbook {
   return wb
 }
 
-// ── Add a styled data sheet ────────────────────────────────────────────────────
-// Returns the worksheet after writing headers + data rows with full styling.
-function addDataSheet(
-  wb: ExcelJS.Workbook,
-  sheetName: string,
-  tabColor: string,
-  headers: string[],
-  rows: (string | number | boolean)[][][],   // array of row-value arrays
-  colWidths: number[],
-  pesoColumns: number[] = []
-): ExcelJS.Worksheet {
-  const ws = wb.addWorksheet(sheetName, {
-    views: [{ state: 'frozen', ySplit: 1 }],
-    properties: { tabColor: { argb: `FF${tabColor}` } },
-  })
-
-  // Column definitions
-  ws.columns = headers.map((h, i) => ({
-    header: h,
-    key:    h,
-    width:  colWidths[i] ?? 14,
-  }))
-
-  // Style header
-  styleHeaderRow(ws.getRow(1), headers.length)
-
-  // Auto-filter on header row
-  ws.autoFilter = {
-    from: { row: 1, column: 1 },
-    to:   { row: 1, column: headers.length },
-  }
-
-  // Data rows
-  rows.forEach((rowValues, idx) => {
-    const row = ws.addRow(rowValues.flat())
-    styleDataRow(row, headers.length, idx + 1, pesoColumns)
-  })
-
-  return ws
-}
-
 // ── Add a summary/info sheet ──────────────────────────────────────────────────
 // Rows are [label, value] pairs. A banner title spans cols A:B in row 1.
 function addSummarySheet(

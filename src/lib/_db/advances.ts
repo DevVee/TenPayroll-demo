@@ -450,9 +450,9 @@ export async function apiUpdateAdvanceDeduction(
 
   // For per_period / installments the stored value IS the per-period amount —
   // validate it doesn't exceed the outstanding balance.
-  if (deductionType !== 'monthly' && storedDeduction > Number(current.outstanding)) {
+  if (deductionType !== 'monthly' && storedDeduction! > Number(current.outstanding)) {
     throw new Error(
-      `Per-period deduction (₱${storedDeduction.toLocaleString()}) exceeds outstanding balance ` +
+      `Per-period deduction (₱${storedDeduction!.toLocaleString()}) exceeds outstanding balance ` +
       `(₱${Number(current.outstanding).toLocaleString()}). ` +
       'Reduce the amount or number of installments.'
     )
@@ -473,8 +473,8 @@ export async function apiUpdateAdvanceDeduction(
   const adv = withJoined(data)
   const typeLabel =
     deductionType === 'monthly'      ? `₱${deductionValue.toLocaleString('en-PH')}/month`
-    : deductionType === 'per_period' ? `₱${storedDeduction.toLocaleString('en-PH')}/period`
-    : `${installmentCount} installments of ₱${storedDeduction.toLocaleString('en-PH')}`
+    : deductionType === 'per_period' ? `₱${storedDeduction!.toLocaleString('en-PH')}/period`
+    : `${installmentCount} installments of ₱${storedDeduction!.toLocaleString('en-PH')}`
   await insertAudit({
     userId: 'sys', userName: by, action: 'update', module: 'Salary Advance',
     description: `Updated deduction setup for ${adv.employeeName}'s advance → ${typeLabel}`,

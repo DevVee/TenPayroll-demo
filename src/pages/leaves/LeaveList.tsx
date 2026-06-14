@@ -140,7 +140,7 @@ export function LeaveList() {
         employeeId:   emp.id,
         employeeName: emp.fullName,
         employeeNo:   emp.employeeNo,
-        leaveType:    addForm.leaveType,
+        leaveType:    addForm.leaveType as import('../../types').LeaveType,
         startDate:    addForm.startDate,
         endDate:      addForm.endDate,
         days:         addDays,
