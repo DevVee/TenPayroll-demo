@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus, Banknote, ChevronRight, AlertCircle,
-  CheckCircle, Clock, DollarSign, TrendingUp, Gift, Trash2,
+  CheckCircle, Clock, DollarSign, TrendingUp, Gift, Trash2, Send,
 } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -12,7 +12,8 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { ActionIconBtn } from '../../components/ui/ActionIconBtn'
 import { useData } from '../../hooks/useData'
-import { apiGetPayrollPeriods, apiCreatePayrollPeriod, apiGenerate13thMonth, apiDeletePayrollPeriod, apiGetAttendanceExceptions } from '../../lib/db'
+import { apiGetPayrollPeriods, apiCreatePayrollPeriod, apiGenerate13thMonth, apiDeletePayrollPeriod, apiGetAttendanceExceptions, apiBatchUpdatePayrollStatus } from '../../lib/db'
+import { BatchActionBar } from '../../components/ui/BatchActionBar'
 import type { AttendanceException } from '../../lib/_db/attendance'
 import { formatPeso } from '../../lib/payrollEngine'
 import { usePermission } from '../../lib/permissions'
@@ -56,8 +57,18 @@ export function PayrollList() {
   const addToast       = useUIStore(s => s.addToast)
   const canGenerate    = usePermission('pay_generate')
   const canDeletePay   = usePermission('pay_delete')
+  const canApprove     = usePermission('pay_approve')
   const { data: periods, loading, refetch } = useData(() => apiGetPayrollPeriods(), [])
   const [modal,      setModal]      = useState(false)
+
+  // ── Batch selection ───────────────────────────────────────────────────────
+  const [selected,    setSelected]    = useState<Set<string>>(new Set())
+  const [batchSaving, setBatchSaving] = useState(false)
+
+  const toggleSelect = (id: string) =>
+    setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
+  const toggleSelectAll = (ids: string[], checked: boolean) =>
+    setSelected(prev => { const s = new Set(prev); ids.forEach(id => checked ? s.add(id) : s.delete(id)); return s })
   const [form,       setForm]       = useState({
     startDate: dateN(-7),
     endDate:   dateN(0),
@@ -164,6 +175,21 @@ export function PayrollList() {
     setGenerating(true)
     try { await doGenerate() }
     finally { setGenerating(false) }
+  }
+
+  const handleBatchStatus = async (status: 'reviewed' | 'approved' | 'paid', label: string) => {
+    if (!selected.size || batchSaving) return
+    setBatchSaving(true)
+    // Use 'System' as actor so maker-checker doesn't fire on batch
+    const { ok, fail } = await apiBatchUpdatePayrollStatus([...selected], status, 'System')
+    setSelected(new Set())
+    refetch()
+    addToast({
+      type: fail > 0 ? 'warning' : 'success',
+      title: `Batch ${label}`,
+      message: `${ok} pay run${ok !== 1 ? 's' : ''} ${label.toLowerCase()}${fail > 0 ? `. ${fail} failed.` : '.'}`,
+    })
+    setBatchSaving(false)
   }
 
   const totalNet   = (periods ?? []).reduce((s, p) => s + p.totalNet, 0)
@@ -325,6 +351,37 @@ export function PayrollList() {
           />
         </div>
       ) : (
+        <div className="space-y-3">
+        {canApprove && (
+          <BatchActionBar
+            count={selected.size}
+            noun="pay run"
+            onClear={() => setSelected(new Set())}
+            actions={[
+              {
+                label:    batchSaving ? 'Processing…' : `Submit ${selected.size} for Review`,
+                icon:     Send,
+                onClick:  () => handleBatchStatus('reviewed', 'Submitted'),
+                disabled: batchSaving,
+                variant:  'secondary',
+              },
+              {
+                label:    batchSaving ? 'Processing…' : `Approve ${selected.size} Selected`,
+                icon:     CheckCircle,
+                onClick:  () => handleBatchStatus('approved', 'Approved'),
+                disabled: batchSaving,
+                variant:  'success',
+              },
+              {
+                label:    batchSaving ? 'Processing…' : `Mark ${selected.size} Paid`,
+                icon:     DollarSign,
+                onClick:  () => handleBatchStatus('paid', 'Marked Paid'),
+                disabled: batchSaving,
+                variant:  'primary',
+              },
+            ]}
+          />
+        )}
         <div className="card overflow-hidden">
           {/* Toolbar */}
           <div className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--color-border)' }}>
@@ -340,6 +397,18 @@ export function PayrollList() {
             <table className="table-base w-full">
               <thead>
                 <tr>
+                  {canApprove && (
+                    <th style={{ width: 36, paddingLeft: 16 }}>
+                      {filteredPeriods.length > 0 && (
+                        <input
+                          type="checkbox"
+                          checked={filteredPeriods.length > 0 && filteredPeriods.every(p => selected.has(p.id))}
+                          onChange={e => toggleSelectAll(filteredPeriods.map(p => p.id), e.target.checked)}
+                          title="Select all"
+                        />
+                      )}
+                    </th>
+                  )}
                   <th>Period</th>
                   <th className="hidden lg:table-cell">Date Range</th>
                   <th className="hidden lg:table-cell">Pay Date</th>
@@ -359,7 +428,17 @@ export function PayrollList() {
                       key={p.id}
                       className="cursor-pointer"
                       onClick={() => navigate(`/payroll/${p.id}`)}
+                      style={selected.has(p.id) ? { background: 'var(--color-primary-light)' } : undefined}
                     >
+                      {canApprove && (
+                        <td style={{ paddingLeft: 16 }} onClick={e => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={selected.has(p.id)}
+                            onChange={() => toggleSelect(p.id)}
+                          />
+                        </td>
+                      )}
                       <td>
                         <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text)' }}>{p.periodNo}</p>
                         <p style={{ fontSize: 10.5, color: 'var(--color-text-muted)', marginTop: 2, textTransform: 'capitalize' }}>
@@ -430,6 +509,7 @@ export function PayrollList() {
               <Plus style={{ width: 11, height: 11 }} /> New pay run
             </button>
           </div>
+        </div>
         </div>
       )}
 

@@ -289,6 +289,45 @@ export async function apiDeleteEmployee(id: string): Promise<void> {
   }
 }
 
+// ── Batch employee field updates ──────────────────────────────────────────────
+export async function apiBatchUpdateEmployeeStatus(
+  ids:    string[],
+  status: Employee['status'],
+  by = 'System',
+): Promise<{ ok: number; fail: number }> {
+  if (!ids.length) return { ok: 0, fail: 0 }
+  const { error } = await supabase
+    .from('employees')
+    .update({ status, updated_at: new Date().toISOString() })
+    .in('id', ids)
+  if (error) throw error
+  await insertAudit({
+    userId: 'sys', userName: by,
+    action: 'update', module: 'Employee',
+    description: `Batch status → ${status} for ${ids.length} employee${ids.length !== 1 ? 's' : ''}`,
+  })
+  return { ok: ids.length, fail: 0 }
+}
+
+export async function apiBatchUpdateEmployeeShift(
+  ids:     string[],
+  shiftId: string,
+  by = 'System',
+): Promise<{ ok: number; fail: number }> {
+  if (!ids.length) return { ok: 0, fail: 0 }
+  const { error } = await supabase
+    .from('employees')
+    .update({ shift_id: shiftId || null, updated_at: new Date().toISOString() })
+    .in('id', ids)
+  if (error) throw error
+  await insertAudit({
+    userId: 'sys', userName: by,
+    action: 'update', module: 'Employee',
+    description: `Batch shift assignment for ${ids.length} employee${ids.length !== 1 ? 's' : ''}`,
+  })
+  return { ok: ids.length, fail: 0 }
+}
+
 /** Returns a sorted list of department names from the departments table. */
 export async function getDepartments(): Promise<string[]> {
   const { data } = await supabase.from('departments').select('name').order('name')

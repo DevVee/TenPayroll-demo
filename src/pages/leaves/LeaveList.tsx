@@ -7,7 +7,8 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { ActionIconBtn } from '../../components/ui/ActionIconBtn'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { useData } from '../../hooks/useData'
-import { apiGetLeaves, apiUpdateLeaveStatus, apiGetLeaveBalances, apiCreateLeave, apiGetEmployees, apiAccrueSIL } from '../../lib/db'
+import { apiGetLeaves, apiUpdateLeaveStatus, apiBatchUpdateLeaveStatus, apiGetLeaveBalances, apiCreateLeave, apiGetEmployees, apiAccrueSIL } from '../../lib/db'
+import { BatchActionBar } from '../../components/ui/BatchActionBar'
 import { useAuthStore } from '../../store/authStore'
 import { useUIStore } from '../../store/uiStore'
 import type { LeaveRequest, Employee } from '../../types'
@@ -63,23 +64,21 @@ export function LeaveList() {
       return s
     })
 
-  const handleBatchApprove = async () => {
+  const runBatch = async (status: 'approved' | 'rejected', label: string) => {
     if (!selected.size || batchSaving) return
     setBatchSaving(true)
-    let ok = 0, fail = 0
-    for (const id of [...selected]) {
-      try { await apiUpdateLeaveStatus(id, 'approved', user?.name); ok++ }
-      catch { fail++ }
-    }
+    const { ok, fail } = await apiBatchUpdateLeaveStatus([...selected], status, user?.name ?? 'System')
     setSelected(new Set())
     refetch()
     addToast({
       type: fail > 0 ? 'warning' : 'success',
-      title: 'Batch Approved',
-      message: `${ok} request${ok !== 1 ? 's' : ''} approved${fail > 0 ? `. ${fail} failed — check leave balances.` : '.'}`,
+      title: `Batch ${label}`,
+      message: `${ok} request${ok !== 1 ? 's' : ''} ${label.toLowerCase()}${fail > 0 ? `. ${fail} failed — check leave balances.` : '.'}`,
     })
     setBatchSaving(false)
   }
+  const handleBatchApprove = () => runBatch('approved', 'Approved')
+  const handleBatchReject  = () => runBatch('rejected', 'Rejected')
 
   // ── SIL Accrual ──────────────────────────────────────────────────────────
   const [silRunning, setSilRunning] = useState(false)
@@ -309,38 +308,27 @@ export function LeaveList() {
           </div>
 
           {/* Batch action bar */}
-          {selected.size > 0 && (
-            <div
-              className="flex items-center justify-between gap-3 px-4 py-2.5"
-              style={{
-                background: 'var(--color-primary-light)',
-                border: '1px solid var(--color-primary-medium)',
-                borderRadius: 10,
-              }}
-            >
-              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-primary)' }}>
-                {selected.size} request{selected.size !== 1 ? 's' : ''} selected
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setSelected(new Set())}
-                  className="btn btn-secondary"
-                  style={{ fontSize: 12, height: 30 }}
-                >
-                  Clear
-                </button>
-                <button
-                  onClick={handleBatchApprove}
-                  disabled={batchSaving}
-                  className="btn btn-primary"
-                  style={{ fontSize: 12, height: 30 }}
-                >
-                  <CheckCircle style={{ width: 12, height: 12 }} />
-                  {batchSaving ? 'Approving…' : `Approve ${selected.size} Selected`}
-                </button>
-              </div>
-            </div>
-          )}
+          <BatchActionBar
+            count={selected.size}
+            noun="request"
+            onClear={() => setSelected(new Set())}
+            actions={[
+              {
+                label:    batchSaving ? 'Processing…' : `Approve ${selected.size} Selected`,
+                icon:     CheckCircle,
+                onClick:  handleBatchApprove,
+                disabled: batchSaving,
+                variant:  'success',
+              },
+              {
+                label:    batchSaving ? 'Processing…' : `Reject ${selected.size} Selected`,
+                icon:     XCircle,
+                onClick:  handleBatchReject,
+                disabled: batchSaving,
+                variant:  'danger',
+              },
+            ]}
+          />
 
           <div className="card overflow-hidden">
             {lLoading ? (

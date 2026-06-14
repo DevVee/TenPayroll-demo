@@ -241,6 +241,25 @@ export async function apiUpdateLeaveStatus(
   return leave
 }
 
+// ── Batch status update ───────────────────────────────────────────────────────
+// For REJECT of pending leaves no balance side-effects are needed so we use a
+// bulk UPDATE via .in() and skip per-row balance logic.
+// For APPROVE we must call the single-record handler to handle balance deduction.
+export async function apiBatchUpdateLeaveStatus(
+  ids:    string[],
+  status: LeaveStatus,
+  by = 'System',
+): Promise<{ ok: number; fail: number }> {
+  if (!ids.length) return { ok: 0, fail: 0 }
+  // Use per-record handler so balance checks / attendance creation are correct
+  const results = await Promise.allSettled(
+    ids.map(id => apiUpdateLeaveStatus(id, status, by))
+  )
+  const ok   = results.filter(r => r.status === 'fulfilled').length
+  const fail = results.filter(r => r.status === 'rejected').length
+  return { ok, fail }
+}
+
 // ── SIL Accrual ───────────────────────────────────────────────────────────────
 // Calls the credit_sil_accrual() Postgres function (migration 015) which
 // inserts a leave_accruals row (leave_type='sil', entitled=5) for every active

@@ -100,3 +100,17 @@ export async function apiUpdateOvertimeStatus(
   })
   return ot
 }
+
+export async function apiBatchUpdateOvertimeStatus(
+  ids:    string[],
+  status: OTStatus,
+  by = 'System',
+): Promise<{ ok: number; fail: number }> {
+  if (!ids.length) return { ok: 0, fail: 0 }
+  const results = await Promise.allSettled(
+    ids.map(id => apiUpdateOvertimeStatus(id, status, by))
+  )
+  const ok   = results.filter(r => r.status === 'fulfilled').length
+  const fail = results.filter(r => r.status === 'rejected').length
+  return { ok, fail }
+}

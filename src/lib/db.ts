@@ -36,6 +36,8 @@ export {
   apiDeletePosition,
   apiGetLeaveBalances,
   apiGetSalaryHistory,
+  apiBatchUpdateEmployeeStatus,
+  apiBatchUpdateEmployeeShift,
 } from './_db/employees'
 
 // ── Attendance ────────────────────────────────────────────────────────────────
@@ -59,6 +61,7 @@ export {
   apiGetPayrollPeriod,
   apiCreatePayrollPeriod,
   apiUpdatePayrollStatus,
+  apiBatchUpdatePayrollStatus,
   apiReopenPayroll,
   apiDeletePayrollPeriod,
   apiGenerate13thMonth,
@@ -74,6 +77,7 @@ export {
   apiGetLeaves,
   apiCreateLeave,
   apiUpdateLeaveStatus,
+  apiBatchUpdateLeaveStatus,
   apiAccrueSIL,
 } from './_db/leaves'
 
@@ -82,6 +86,7 @@ export {
   apiGetOvertime,
   apiCreateOvertime,
   apiUpdateOvertimeStatus,
+  apiBatchUpdateOvertimeStatus,
 } from './_db/overtime'
 
 // ── Schedules (shifts + holidays) ────────────────────────────────────────────
@@ -124,6 +129,7 @@ export {
   apiGetAdvance,
   apiCreateAdvance,
   apiUpdateAdvanceStatus,
+  apiBatchUpdateAdvanceStatus,
   apiCancelAdvance,
   apiWriteOffAdvance,
   apiSuspendAdvance,

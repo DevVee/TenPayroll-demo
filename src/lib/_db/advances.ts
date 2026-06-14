@@ -642,6 +642,21 @@ export async function apiGetRepayments(advanceId: string): Promise<AdvanceRepaym
   return (data ?? []).map(toRepayment)
 }
 
+// ── Batch advance status update ───────────────────────────────────────────────
+export async function apiBatchUpdateAdvanceStatus(
+  ids:    string[],
+  status: Exclude<AdvanceStatus, 'pending'>,
+  by:     string,
+): Promise<{ ok: number; fail: number }> {
+  if (!ids.length) return { ok: 0, fail: 0 }
+  const results = await Promise.allSettled(
+    ids.map(id => apiUpdateAdvanceStatus(id, status, by))
+  )
+  const ok   = results.filter(r => r.status === 'fulfilled').length
+  const fail = results.filter(r => r.status === 'rejected').length
+  return { ok, fail }
+}
+
 // ── Used during payroll generation: active monthly deductions per employee ────
 // Excludes suspended advances — suspended means "skip this period".
 export async function getActiveAdvanceDeductions(employeeId: string): Promise<{ advanceId: string; amount: number }[]> {

@@ -11,12 +11,13 @@ import { EmptyState }   from '../../components/ui/EmptyState'
 import { useData }      from '../../hooks/useData'
 import {
   apiGetAdvances, apiGetEmployees,
-  apiCreateAdvance, apiUpdateAdvanceStatus,
+  apiCreateAdvance, apiUpdateAdvanceStatus, apiBatchUpdateAdvanceStatus,
   apiCancelAdvance, apiWriteOffAdvance,
   apiSuspendAdvance, apiResumeAdvance,
   apiUpdateAdvanceDeduction, apiAdjustAdvanceBalance,
   apiRecordRepayment, apiGetRepayments,
 } from '../../lib/db'
+import { BatchActionBar } from '../../components/ui/BatchActionBar'
 import { useAuthStore } from '../../store/authStore'
 import { useUIStore }   from '../../store/uiStore'
 import { usePermission } from '../../lib/permissions'
@@ -967,6 +968,29 @@ export function AdvanceList() {
   const [historyAdv,   setHistoryAdv]   = useState<SalaryAdvance | null>(null)
   const [showForm,     setShowForm]     = useState(false)
 
+  // ── Batch selection ───────────────────────────────────────────────────────
+  const [selected,    setSelected]    = useState<Set<string>>(new Set())
+  const [batchSaving, setBatchSaving] = useState(false)
+
+  const toggleSelect = (id: string) =>
+    setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
+  const toggleSelectAll = (ids: string[], checked: boolean) =>
+    setSelected(prev => { const s = new Set(prev); ids.forEach(id => checked ? s.add(id) : s.delete(id)); return s })
+
+  const runBatch = async (status: 'approved' | 'rejected', label: string) => {
+    if (!selected.size || batchSaving) return
+    setBatchSaving(true)
+    const { ok, fail } = await apiBatchUpdateAdvanceStatus([...selected], status, user?.name ?? 'System')
+    setSelected(new Set())
+    refetch()
+    addToast({
+      type: fail > 0 ? 'warning' : 'success',
+      title: `Batch ${label}`,
+      message: `${ok} advance${ok !== 1 ? 's' : ''} ${label.toLowerCase()}${fail > 0 ? `. ${fail} failed.` : '.'}`,
+    })
+    setBatchSaving(false)
+  }
+
   const { data: advances, loading, refetch } = useData(
     () => apiGetAdvances({ status: statusFilter }),
     [statusFilter],
@@ -1025,7 +1049,7 @@ export function AdvanceList() {
           <select
             className="input-base input-sm"
             value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value as AdvanceStatus | 'all')}
+            onChange={e => { setStatusFilter(e.target.value as AdvanceStatus | 'all'); setSelected(new Set()) }}
             style={{ width: 160 }}
           >
             <option value="all">All Status</option>
@@ -1035,6 +1059,31 @@ export function AdvanceList() {
           </select>
         </div>
       </div>
+
+      {/* Batch bar — shown only when pending advances are selected */}
+      {canApprove && (
+        <BatchActionBar
+          count={selected.size}
+          noun="advance"
+          onClear={() => setSelected(new Set())}
+          actions={[
+            {
+              label:    batchSaving ? 'Processing…' : `Approve ${selected.size} Selected`,
+              icon:     CheckCircle,
+              onClick:  () => runBatch('approved', 'Approved'),
+              disabled: batchSaving,
+              variant:  'success',
+            },
+            {
+              label:    batchSaving ? 'Processing…' : `Reject ${selected.size} Selected`,
+              icon:     XCircle,
+              onClick:  () => runBatch('rejected', 'Rejected'),
+              disabled: batchSaving,
+              variant:  'danger',
+            },
+          ]}
+        />
+      )}
 
       {/* Table */}
       <div className="card overflow-hidden">
@@ -1053,6 +1102,21 @@ export function AdvanceList() {
               <table className="table-base w-full">
                 <thead>
                   <tr>
+                    {canApprove && (
+                      <th style={{ width: 36, paddingLeft: 16 }}>
+                        {(() => {
+                          const pendingIds = filtered.filter(a => a.status === 'pending').map(a => a.id)
+                          return pendingIds.length > 0 ? (
+                            <input
+                              type="checkbox"
+                              checked={pendingIds.length > 0 && pendingIds.every(id => selected.has(id))}
+                              onChange={e => toggleSelectAll(pendingIds, e.target.checked)}
+                              title="Select all pending"
+                            />
+                          ) : null
+                        })()}
+                      </th>
+                    )}
                     <th>Employee</th>
                     <th className="text-right">Amount</th>
                     <th className="hidden md:table-cell text-right">Outstanding</th>
@@ -1064,7 +1128,21 @@ export function AdvanceList() {
                 </thead>
                 <tbody>
                   {filtered.map(adv => (
-                    <tr key={adv.id} style={adv.isSuspended ? { background: 'var(--color-warning-subtle, #fffbeb)' } : undefined}>
+                    <tr key={adv.id} style={{
+                      ...(adv.isSuspended ? { background: 'var(--color-warning-subtle, #fffbeb)' } : {}),
+                      ...(selected.has(adv.id) ? { background: 'var(--color-primary-light)' } : {}),
+                    }}>
+                      {canApprove && (
+                        <td style={{ paddingLeft: 16 }}>
+                          {adv.status === 'pending' && (
+                            <input
+                              type="checkbox"
+                              checked={selected.has(adv.id)}
+                              onChange={() => toggleSelect(adv.id)}
+                            />
+                          )}
+                        </td>
+                      )}
                       <td>
                         <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>{adv.employeeName}</p>
                         <p style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{adv.employeeNo} · {adv.department}</p>

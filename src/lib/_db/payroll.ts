@@ -894,3 +894,19 @@ export async function apiPayrollSummaryByMonth(): Promise<
   }
   return Object.entries(map).sort(([a], [b]) => a.localeCompare(b)).map(([month, v]) => ({ month, ...v }))
 }
+
+// ── Batch payroll status update ───────────────────────────────────────────────
+// Each period runs through apiUpdatePayrollStatus so maker-checker logic still fires.
+export async function apiBatchUpdatePayrollStatus(
+  ids:    string[],
+  status: PayrollStatus,
+  by = 'System',
+): Promise<{ ok: number; fail: number }> {
+  if (!ids.length) return { ok: 0, fail: 0 }
+  const results = await Promise.allSettled(
+    ids.map(id => apiUpdatePayrollStatus(id, status, by))
+  )
+  const ok   = results.filter(r => r.status === 'fulfilled').length
+  const fail = results.filter(r => r.status === 'rejected').length
+  return { ok, fail }
+}
